@@ -1,0 +1,886 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>群聊早朝 · {{ digest.digest_date }}</title>
+  {% set postcat %}{% include 'art/postcat.svg' %}{% endset %}
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,{{ postcat | urlencode }}">
+  <script>
+    (() => {
+      const root = document.documentElement;
+      root.classList.add("js");
+      let theme, motion;
+      try {
+        theme = localStorage.getItem("qq-digest-theme");
+        motion = localStorage.getItem("qq-digest-motion");
+      } catch {}
+      root.dataset.theme ||= theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      root.dataset.motionChoice = root.dataset.motion || (motion === "off" ? "off" : "on");
+      root.dataset.motion = matchMedia("(prefers-reduced-motion: reduce)").matches ? "off" : root.dataset.motionChoice;
+      const hasTarget = location.hash.length > 1 || new URLSearchParams(location.search).has("entry");
+      let courtEntered = false;
+      try { courtEntered = sessionStorage.getItem("qq-digest-court-entered") === "1"; } catch {}
+      if (root.dataset.motion === "on" && !hasTarget && !courtEntered) {
+        root.dataset.court = "opening";
+        try { sessionStorage.setItem("qq-digest-court-entered", "1"); } catch {}
+      }
+    })();
+  </script>
+  <style>
+    {% include 'reader.css' %}
+    {% if art_urls is defined and art_urls %}
+    .sky-day { background-image: url("{{ art_urls.day }}"); }
+    .sky-night { background-image: url("{{ art_urls.night }}"); }
+    .chat-avatar { background-image: url("{{ art_urls.avatars }}"); }
+    {% else %}
+    .sky-day { background-image: url("data:image/webp;base64,{{ covers.day }}"); }
+    .sky-night { background-image: url("data:image/webp;base64,{{ covers.night }}"); }
+    .chat-avatar { background-image: url("data:image/webp;base64,{{ avatars }}"); }
+    {% endif %}
+    {% include 'chat.css' %}
+    {% include 'court.css' %}
+  </style>
+</head>
+{% macro icon(name, cls='') -%}
+<svg class="icon {{ cls }}" aria-hidden="true" focusable="false"><use href="#i-{{ name }}"/></svg>
+{%- endmacro %}
+{% macro media(m, entry, mini=false) %}
+  {% if m.available %}
+    <figure class="media-card{% if mini %} mini{% endif %}">
+      <button type="button" class="media-trigger" data-lightbox-src="{{ m.src }}"
+              data-lightbox-caption="{{ m.caption or entry.title }}" data-lightbox-source="{{ entry.chat_name }}"
+              aria-label="查看大图 · {{ m.caption or entry.title }}">
+        <img src="{{ m.src }}" alt="{{ m.caption or entry.title }}" decoding="sync" loading="eager">
+        {% if m.is_animated %}<span class="gif-tag">GIF</span>{% endif %}
+      </button>
+      {% if m.caption and not mini %}<figcaption>{{ m.caption }}</figcaption>{% endif %}
+    </figure>
+  {% else %}
+    <span class="media-missing">[图片不可用: {{ m.reason }}]</span>
+  {% endif %}
+{% endmacro %}
+{% macro nested_forward_card(rows, title, total, expanded, group_name, missing_pics=0, depth=1) %}
+  {% if rows and depth <= 3 %}
+    <details class="nested-forward depth-{{ depth }}">
+      <summary>
+        <div class="nf-head">
+          {{ icon('chat') }}
+          <strong class="nf-title">{{ title or '聊天记录' }}</strong>
+          <span class="nf-meta">{{ '已展开' if expanded else '卡片预览' }} · {{ rows|length }}{% if total and total != rows|length %} / {{ total }}{% endif %} 条{% if missing_pics %} · {{ missing_pics }} 图待回 QQ{% endif %}</span>
+          {{ icon('down', 'chevron') }}
+        </div>
+        <div class="nf-preview">
+          {% for line in rows[:3] %}
+            <div class="nf-preview-line"><strong>{{ line.name }}</strong><span>{{ line.body or ('[聊天记录]' if line.nested_rows else '[图片]') }}</span></div>
+          {% endfor %}
+        </div>
+      </summary>
+      <div class="nf-thread">
+        {% for sub in rows %}{{ render_turn(sub, group_name, depth) }}{% endfor %}
+      </div>
+    </details>
+  {% endif %}
+{% endmacro %}
+{% macro render_turn(row, group_name, depth=0) %}
+  {% set t = row.turn %}
+  <div class="turn{% if row.mine %} mine{% endif %}{% if t.is_reply %} reply{% endif %}"{% if depth == 0 %} data-turn="{{ row.index }}"{% endif %}>
+    <span class="chat-avatar" aria-hidden="true" style="background-position:{{ row.avatar }}"></span>
+    <div class="message">
+      <div class="speaker"><strong>{{ row.name }}</strong>{% if t.timestamp %}<time>{{ t.timestamp }}</time>{% endif %}</div>
+      {% if row.reply_text or row.reply_name %}
+        {% if depth == 0 and row.reply_index is not none %}<button type="button" class="reply-ref" data-parent="{{ row.reply_index }}" title="定位到被回复的消息">
+        {% else %}<div class="reply-ref">{% endif %}
+          <span>{{ row.reply_name or '回复' }}</span><span>{{ row.reply_text or '原消息未收录' }}</span>
+        {% if depth == 0 and row.reply_index is not none %}{{ icon('arrow') }}</button>{% else %}</div>{% endif %}
+      {% endif %}
+      {% if row.missing %}
+        <div class="chat-missing">{{ row.body }}{% if row.repeats > 1 %} × {{ row.repeats }}{% endif %} · 需回 QQ 查看</div>
+      {% elif row.body %}<div class="bubble">{{ row.body }}</div>{% endif %}
+      {% if row.photos %}
+        <div class="chat-photos{% if row.photos|length > 1 %} is-grid{% endif %}" data-count="{{ row.photos|length }}">
+          {% for m in row.photos %}{{ media(m, {'title': '群聊图片', 'chat_name': group_name}, true) }}{% endfor %}
+        </div>
+      {% endif %}
+      {% if not row.missing and row.missing_photos %}
+        <div class="chat-missing">{% if row.photos %}另有 {{ row.missing_photos }} 张图片{% else %}[图片]{% if row.missing_photos > 1 %} × {{ row.missing_photos }}{% endif %}{% endif %} · 需回 QQ 查看</div>
+      {% endif %}
+      {% if row.nested_rows %}
+        {{ nested_forward_card(row.nested_rows, row.nested_title, row.nested_total, row.nested_expanded, group_name, row.nested_missing_pics, depth + 1) }}
+      {% endif %}
+    </div>
+  </div>
+{% endmacro %}
+{% macro conversation(rows, group_name, label) %}
+  <div class="chat-room">
+    <div class="chat-heading">
+      {{ icon('chat') }}<strong>{{ group_name }}</strong><span>{{ label }}</span>
+      <button type="button" class="chat-pop" aria-label="放大聊天记录" title="放大聊天记录">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></svg>
+      </button>
+      <button type="button" class="chat-close" aria-label="关闭聊天记录" title="关闭聊天记录">{{ icon('close') }}</button>
+    </div>
+    <div class="thread" tabindex="0" aria-label="聊天记录">
+      {% for row in rows %}{{ render_turn(row, group_name, 0) }}{% endfor %}
+    </div>
+  </div>
+{% endmacro %}
+{% macro master_item(card, kind, is_first) %}
+  {% set e = card.entry %}
+  {% set useful = kind == 'useful' %}
+  {% set needs_reply = useful and (card.needs_reply if card.needs_reply is defined else (e.needs_reply if e.needs_reply is defined else false)) %}
+  <button type="button"
+          class="master-item{% if useful and e.is_notice %} is-priority{% endif %}{% if is_first %} is-active{% endif %}"
+          role="option" aria-selected="{{ 'true' if is_first else 'false' }}"
+          data-target="{{ kind }}-{{ e.entry_id }}" data-kind="{{ kind }}"
+          data-category="{{ card.category_value }}" data-group="{{ e.chat_id }}" data-key="{{ card.key }}"
+          data-notice="{{ 1 if useful and e.is_notice else 0 }}"
+          data-resources="{{ 1 if useful and (card.files or card.safe_links) else 0 }}"
+          data-needs-reply="{{ 1 if needs_reply else 0 }}">
+    <span class="master-meta">
+      {% if useful and card.importance_value != 'reference' %}
+        <b class="level {{ card.importance_value }}">{{ card.importance_label }}</b>
+      {% endif %}
+      <span class="category">{{ card.category_label }}</span>
+      {% if needs_reply %}<span class="badge-reply" title="群内有人 @你且尚未回复">点名待复</span>{% endif %}
+      <span class="meta-group">{{ e.chat_name }}</span>
+      <time>{{ e.timestamp_range }}</time>
+    </span>
+    <strong class="master-title">{{ e.title }}</strong>
+    <span class="master-teaser">{{ e.summary }}</span>
+    {% if (useful and e.deadline_text) or card.media_items %}
+      <span class="master-foot">
+        {% if useful and e.deadline_text %}<span class="master-due">{{ icon('clock') }} {{ e.deadline_text }}</span>{% endif %}
+        {% if card.media_items %}<span class="master-media-hint">{{ icon('image') }} {{ card.media_items|length }}</span>{% endif %}
+        <span class="master-marks" data-master-marks="{{ card.key }}"></span>
+      </span>
+    {% else %}
+      <span class="master-foot" hidden><span class="master-marks" data-master-marks="{{ card.key }}"></span></span>
+    {% endif %}
+  </button>
+{% endmacro %}
+{% macro article(card, kind, is_first) %}
+  {% set e = card.entry %}
+  {% set useful = kind == 'useful' %}
+  {% set needs_reply = useful and (card.needs_reply if card.needs_reply is defined else (e.needs_reply if e.needs_reply is defined else false)) %}
+  {% set has_ics = useful and ((card.ics_data is defined and card.ics_data) or e.deadline_text) %}
+  <article class="card {{ kind }}-card{% if useful and e.is_notice %} priority{% endif %}{% if is_first %} is-active{% endif %}"
+           id="{{ kind }}-{{ e.entry_id }}" tabindex="-1" data-kind="{{ kind }}"
+           data-category="{{ card.category_value }}" data-group="{{ e.chat_id }}" data-key="{{ card.key }}"
+           data-notice="{{ 1 if useful and e.is_notice else 0 }}"
+           data-resources="{{ 1 if useful and (card.files or card.safe_links) else 0 }}"
+           data-needs-reply="{{ 1 if needs_reply else 0 }}">
+    <header class="meta">
+      {% if useful and card.importance_value != 'reference' %}
+        <b class="level {{ card.importance_value }}">{{ card.importance_label }}</b>
+      {% endif %}
+      <span class="category">{{ card.category_label }}</span>
+      {% if needs_reply %}<span class="badge-reply" title="群内有人 @你且尚未回复">点名待复</span>{% endif %}
+      <span class="meta-group">{{ e.chat_name }}</span>
+      <time>{{ e.timestamp_range }}</time>
+    </header>
+    <h3>{{ e.title }}</h3>
+    {% if useful and (e.deadline_text or has_ics) %}
+      <div class="due-row">
+        {% if e.deadline_text %}
+          <div class="due">{{ icon('clock') }} <strong>截止</strong> {{ e.deadline_text }}</div>
+        {% endif %}
+        {% if has_ics %}
+          <button type="button" class="ics-btn" data-ics-key="{{ card.key }}"
+                  aria-label="导出 .ics 日历提醒 · {{ e.title }}" title="一键导出 .ics 日历事件">
+            {{ icon('cal-add') }}<span>入日历</span>
+          </button>
+        {% endif %}
+      </div>
+    {% endif %}
+    {% if card.category_value != 'picture' or not card.media_items %}<p class="card-summary">{{ e.summary }}</p>{% endif %}
+    {% if useful %}
+      {% if e.action_items %}
+        <ul class="actions">{% for action in e.action_items %}<li>{{ icon('check') }}<span>{{ action }}</span></li>{% endfor %}</ul>
+      {% endif %}
+      {% if card.files or card.safe_links %}
+        <div class="resources">
+          {% for f in card.files %}
+            <span class="resource">{{ icon('clip') }}<span>{{ f.file_name }}{% if f.size_text %} · {{ f.size_text }}{% endif %}</span></span>
+          {% endfor %}
+          {% for link in card.safe_links %}
+            <a class="resource" href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ icon('link') }}<span>{{ link.title }}</span></a>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% elif e.punchline and e.punchline != e.summary %}
+      <blockquote class="punchline">{{ icon('quote') }}<span>{{ e.punchline }}</span></blockquote>
+    {% endif %}
+    {% if card.media_items %}
+      <div class="gallery">
+        {% for m in card.media_items %}{{ media(m, e) }}{% endfor %}
+      </div>
+    {% endif %}
+    {% if e.quote_turns %}
+      <details class="quote-drawer" open>
+        <summary>{{ icon('chat') }}<span>{{ '原话脉络' if useful else '现场对话' }} · {{ e.quote_turns|length }}</span>{{ icon('down', 'chevron') }}</summary>
+        {{ conversation(card.chat_rows, e.chat_name, e.quote_turns|length ~ ' 条节选') }}
+      </details>
+    {% endif %}
+    <div class="feedback" role="group" aria-label="批阅操作">
+      <button type="button" data-act="like" aria-pressed="false" aria-label="点赞/赏" title="赏（点赞），以后优先呈递相似内容">{{ icon('like') }}<span>赏</span><kbd data-key-hint="toggle_like">Q</kbd></button>
+      <button type="button" data-act="dislike" aria-pressed="false" aria-label="点踩/退" title="退（点踩），减少此类呈递">{{ icon('like') }}<span>退</span><kbd data-key-hint="toggle_dislike">W</kbd></button>
+      <button type="button" data-act="save" aria-pressed="false" aria-label="收藏/御览藏书" title="收入御览藏书（仅个人收藏）">{{ icon('save') }}<span>藏</span><kbd data-key-hint="toggle_save">S</kbd></button>
+      <button type="button" data-act="comment" aria-expanded="false" aria-label="写下朱批评论" title="写下朱批或给 AI 的旨意">{{ icon('note') }}<span>朱批</span><kbd data-key-hint="open_comment">E</kbd></button>
+    </div>
+    <div class="comments" hidden>
+      <div class="comment-list"></div>
+      <form>
+        <textarea maxlength="600" rows="2" aria-label="朱批评论" placeholder="写下朱批或给 AI 的旨意，例如「多讲步骤」「少呈这类」" required></textarea>
+        <div class="submit-line"><small>仅自己可见 · Ctrl + Enter 落笔</small><button type="submit">{{ icon('send') }} 落笔朱批</button></div>
+      </form>
+    </div>
+  </article>
+{% endmacro %}
+{% set inbox_list = inbox_cards if inbox_cards is defined else alert_cards %}
+{% set cover_stamp = stamp_text if stamp_text is defined and stamp_text else ('改期急件' if amendment_rows else ('今日有新卷宗' if inbox_list else '今日太平 · 宜安心复习')) %}
+<body data-day="{{ digest.digest_date }}" data-sample="{{ 1 if stats.sample else 0 }}">
+  {% include 'icons.svg' %}
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.4 1Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16m-10 4v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></symbol>
+    <symbol id="i-cal-add" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M12 13v5m-2.5-2.5h5"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13l2.4-7.2A2 2 0 0 1 7.3 4h9.4a2 2 0 0 1 1.9 1.8L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Z"/><path d="M3 13h5l1.6 2.6a1 1 0 0 0 .9.4h3a1 1 0 0 0 .9-.4L16 13h5"/></symbol>
+    <symbol id="i-check-plain" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-gate" viewBox="0 0 24 24"><path d="M3 7c4-2.5 14-2.5 18 0M5 7v13m14-13v13M3 20h18M9 11v9m6-9v9M9 11h6M12 11v9"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm0 9 9 5-9 5-9-5 9-5Z"/></symbol>
+  </svg>
+  {% include 'court.html.j2' %}
+
+  <header class="topbar">
+    <div class="wrap masthead">
+      <a href="#cover" class="brand" id="home" aria-label="返回群聊早朝主页">
+        {{ postcat }}
+        <span>群聊早朝</span>
+      </a>
+      <nav class="view-tabs" aria-label="早朝分区">
+        <button type="button" data-view-tab="all" aria-pressed="true">主页</button>
+        <button type="button" data-view-tab="inbox" aria-pressed="false">奏折<small id="inbox-count">{{ inbox_list|length or '' }}</small></button>
+        <button type="button" data-view-tab="useful" aria-pressed="false">正事<small>{{ useful_cards|length }}</small></button>
+        <button type="button" data-view-tab="fun" aria-pressed="false">趣闻<small>{{ fun_cards|length }}</small></button>
+        <span class="tab-indicator" aria-hidden="true"></span>
+      </nav>
+      <div class="bar-tools">
+        <div id="calendar" data-issues='{{ issue_dates|tojson }}'>
+          <button type="button" id="calendar-button" aria-expanded="false" aria-controls="calendar-panel" aria-label="按日历切换日报">
+            {{ icon('calendar') }}<span>{{ issue_date.month }} 月 {{ issue_date.day }} 日</span>{{ icon('down','chevron') }}<i id="unread-dot" hidden></i>
+          </button>
+          <section id="calendar-panel" aria-label="按日期选日报" hidden>
+            <div class="month-nav">
+              <button type="button" id="prev-month" aria-label="上个月">{{ icon('prev') }}</button>
+              <strong id="month-name" aria-live="polite"></strong>
+              <button type="button" id="next-month" aria-label="下个月">{{ icon('next') }}</button>
+            </div>
+            <div class="week">{% for d in '一二三四五六日' %}<span>{{ d }}</span>{% endfor %}</div>
+            <div id="month-days"></div>
+            <div class="calendar-footer">
+              <a id="next-unread"><i></i> 未读 <span id="unread-count">0</span> 期{{ icon('arrow') }}</a>
+              <span id="all-read" hidden>{{ icon('check') }} 全部已读</span>
+              <a id="latest-day">最新一期 {{ icon('arrow') }}</a>
+            </div>
+            <div id="cal-omnibus-box" class="cal-omnibus-box" hidden>
+              <div class="cal-omnibus-head"><strong>多日合刊</strong><button type="button" id="cal-exit-omnibus" class="link-btn" hidden>返回本期</button></div>
+              <div class="cal-presets" role="group" aria-label="合刊范围预设">
+                <button type="button" data-cal-preset="today" aria-pressed="false">今日</button>
+                <button type="button" data-cal-preset="3d" aria-pressed="true">近3日</button>
+                <button type="button" data-cal-preset="7d" aria-pressed="false">近7日</button>
+                <button type="button" data-cal-preset="unread" aria-pressed="false">全部未读</button>
+                <button type="button" data-cal-preset="custom" aria-pressed="false">自定义范围</button>
+              </div>
+              <div id="cal-custom-dates" class="cal-custom-dates" hidden>
+                <input type="date" id="cal-start-date" aria-label="合刊开始日期">
+                <span>至</span>
+                <input type="date" id="cal-end-date" aria-label="合刊结束日期">
+              </div>
+              <div class="cal-omnibus-foot">
+                <span id="cal-range-preview" class="cal-range-preview"></span>
+                <button type="button" id="cal-omnibus-go" class="btn-confirm">阅读合刊</button>
+              </div>
+            </div>
+            <small id="calendar-note" hidden></small>
+          </section>
+        </div>
+        <label class="search">{{ icon('search') }}<input type="search" id="search" aria-label="搜索本期早朝" placeholder="搜标题、原话、文件" autocomplete="off" maxlength="100"><kbd id="search-kbd">/</kbd></label>
+        <button type="button" class="icon-btn utility" data-view-tab="saved" aria-pressed="false" aria-label="御览藏书" title="御览藏书">{{ icon('save') }}<small id="saved-count"></small></button>
+        <button type="button" class="icon-btn utility" data-view-tab="quiet" aria-pressed="false" aria-label="各部报备" title="各部报备 · 查看群况">{{ icon('group') }}</button>
+        <button type="button" class="icon-btn" id="settings-toggle" aria-label="朝政设置（快捷键 ,）" title="朝政设置 · 快捷键、选材偏好与批阅记录 (,)">{{ icon('settings') }}</button>
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="切换晨批/夜批主题" title="切换晨批/夜批主题 (t)">{{ icon('moon','day-only') }}{{ icon('sun','night-only') }}</button>
+      </div>
+    </div>
+    <div id="reading-progress" aria-hidden="true"></div>
+    <div id="search-scope-bar" class="search-scope-bar wrap" hidden>
+      <div class="search-scope-row">
+        <div class="search-pills" role="group" aria-label="搜索时间范围">
+          <span class="search-label">范围</span>
+          <button type="button" data-search-scope="current" aria-pressed="true">本期</button>
+          <button type="button" data-search-scope="3d" aria-pressed="false">近3日</button>
+          <button type="button" data-search-scope="7d" aria-pressed="false">近7日</button>
+          <button type="button" data-search-scope="30d" aria-pressed="false">近30日</button>
+          <button type="button" data-search-scope="all" aria-pressed="false">全部</button>
+          <button type="button" data-search-scope="custom" aria-pressed="false">自定义</button>
+        </div>
+        <div id="search-custom-dates" class="search-custom-dates" hidden>
+          <input type="date" id="search-start-date" aria-label="搜索开始日期">
+          <span>至</span>
+          <input type="date" id="search-end-date" aria-label="搜索结束日期">
+        </div>
+        <div class="search-pills" role="group" aria-label="搜索内容类型">
+          <span class="search-label">类型</span>
+          <button type="button" data-search-type="all" aria-pressed="true">全部</button>
+          <button type="button" data-search-type="topic" aria-pressed="false">话题</button>
+          <button type="button" data-search-type="quote" aria-pressed="false">原话</button>
+          <button type="button" data-search-type="file" aria-pressed="false">文件</button>
+          <button type="button" data-search-type="link" aria-pressed="false">链接</button>
+          <button type="button" data-search-type="image" aria-pressed="false">图片</button>
+        </div>
+        <div class="search-pills search-view-pills" role="group" aria-label="搜索结果视图">
+          <button type="button" data-search-view="topic" aria-pressed="true">按话题</button>
+          <button type="button" data-search-view="time" aria-pressed="false">按时间</button>
+        </div>
+      </div>
+      <div id="search-summary-banner" class="search-summary-banner" hidden>
+        <span id="search-summary-text"></span>
+        <button type="button" id="search-expand-all" class="link-btn" hidden>扩大至全部历史</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap" id="reader-pages">
+    <div id="homepage" data-zone="all">
+      <section id="omnibus-home" class="omnibus-home" hidden aria-label="多日合刊概览"></section>
+      <section id="cover" aria-labelledby="issue-title">
+        <div class="sky sky-day" aria-hidden="true"></div><div class="sky sky-night" aria-hidden="true"></div>
+        <div class="sky-shade"></div>
+        {% include 'flight.svg' %}
+        <div class="cover-copy">
+          <div class="dateline">{{ issue_date.strftime('%Y . %m . %d') }} <span></span> 星期{{ weekday }}{% if stats.sample %} · 虚构样刊{% endif %}</div>
+          <div class="cover-heading">
+            <h1 id="issue-title">群聊早朝</h1>
+            <span class="seal-stamp cover-seal" id="cover-stamp">{{ cover_stamp }}</span>
+          </div>
+          <div class="coverage">
+            <span>监测群聊 <strong>{{ stats.monitored_groups }}</strong> 个</span>
+            <span>活跃群聊 <strong>{{ stats.active_groups }}</strong> 个</span>
+            <span>扫描消息 <strong>{{ stats.total_messages }}</strong> 条</span>
+          </div>
+          <div class="cover-actions">
+            <a class="open-mail" href="#zone-inbox">{{ icon('letter') }} <span id="cover-cta-label">{{ ('批阅 ' ~ inbox_list|length ~ ' 件待批奏折') if inbox_list else '开启今日早朝' }}</span> {{ icon('arrow') }}</a>
+            {% if useful_cards or fun_cards %}<button id="shuffle" type="button">{{ icon('shuffle') }} 随机翻阅</button>{% endif %}
+          </div>
+        </div>
+        <button type="button" id="replay-court" aria-label="重演上朝开屏动画" title="重演上朝开屏动画">{{ icon('gate') }}<span>重演上朝</span></button>
+        <button type="button" id="replay" aria-label="重播传旨动画" title="重播传旨动画">{{ icon('wind') }}</button>
+      </section>
+
+      {% if error_groups %}
+        <div class="banner error" role="alert">{{ icon('info') }}<div>
+          <strong>{{ error_groups|length }} 个群本次抓取不完整</strong>　以下群聊可能有遗漏，请回 QQ 核对。
+          {% for row in error_groups %}<div>{{ row.group.chat_name }} · {{ row.group.error_message or row.group.one_liner }}</div>{% endfor %}
+        </div></div>
+      {% endif %}
+
+      <div class="picks-strip">
+        {% for kind, pick, label, entries in [('useful', useful_pick, '正事', useful_cards), ('fun', fun_pick, '趣闻', fun_cards)] %}
+          {% set pick = pick or entries|first %}
+          <section class="panel home-column {{ kind }}">
+            <button type="button" class="column-heading" data-open="{{ kind }}">
+              {{ icon('compass' if kind == 'useful' else 'spark') }}<strong>{{ label }}</strong>
+              <span>{{ entries|length }} 条 {{ icon('arrow') }}</span>
+            </button>
+            <div class="feature-card {{ kind }}">
+              <div class="feature-copy">
+                {% if pick %}
+                  <a href="#{{ kind }}-{{ pick.entry.entry_id }}" data-jump-zone="{{ kind }}">
+                    <strong>{{ pick.entry.title }} {{ icon('arrow') }}</strong>
+                    <span>{{ pick.entry.summary }}</span>
+                  </a>
+                {% else %}
+                  <p>{{ (digest.highlights.top_useful_takeaway if kind == 'useful' else digest.highlights.top_fun_highlight) or '本期暂无入选内容。' }}</p>
+                {% endif %}
+              </div>
+              {% if kind == 'fun' and top_fun_media and pick %}{{ media(top_fun_media, pick.entry, true) }}{% endif %}
+            </div>
+            {% for other in (entries|reject('equalto', pick)|list)[:5] %}
+              <a class="headline" href="#{{ kind }}-{{ other.entry.entry_id }}" data-jump-zone="{{ kind }}">
+                <span>{{ other.entry.title }}</span><small>{{ other.entry.chat_name }}</small>
+              </a>
+            {% endfor %}
+          </section>
+        {% endfor %}
+      </div>
+    </div>
+
+    <section class="zone" id="zone-inbox" data-zone="inbox">
+      <div class="section-title" id="zone-highlights">
+        <h2>待批奏折</h2><span class="label">先批急件，再览全局待办</span>
+        {% if amendment_rows %}<a href="#cross-day-amendments" class="amendment-jump">跨日变更 {{ amendment_rows|length }} 件 {{ icon('down') }}</a>{% endif %}
+        <span class="range">{{ icon('clock') }} {{ window_label }}</span>
+      </div>
+
+      <div class="court-desk">
+        <div class="panel inbox-panel">
+          <div class="panel-title">
+            {{ icon('inbox') }} <h3>今日待批</h3>
+            <span class="number" id="inbox-pending-count">{{ inbox_list|length }}</span>
+            <span class="panel-hint" id="inbox-key-hint">A 纳入 · X 留中</span>
+            <span class="panel-right">
+              {% if alert_cards %}<button type="button" id="focus-notices">只看提醒 {{ icon('arrow') }}</button>{% endif %}
+            </span>
+          </div>
+          <div class="inbox-list" id="inbox-list">
+            {% for card in inbox_list %}
+              {% set e = card.entry %}
+              {% set needs_reply = card.needs_reply if card.needs_reply is defined else (e.needs_reply if e.needs_reply is defined else false) %}
+              <article class="inbox-item{% if loop.first %} is-focused{% endif %}" tabindex="0" data-inbox-key="{{ card.key }}" data-jump-target="useful-{{ e.entry_id }}">
+                <div class="inbox-head">
+                  {% if card.importance_value != 'reference' %}<b class="level {{ card.importance_value }}">{{ card.importance_label }}</b>{% endif %}
+                  {% if needs_reply %}<span class="badge-reply">点名待复</span>{% endif %}
+                  <span>{{ e.chat_name }}</span>
+                  <time>{{ e.timestamp_range }}</time>
+                </div>
+                <a class="inbox-title" href="#useful-{{ e.entry_id }}" data-jump-zone="useful">{{ e.title }}</a>
+                <p class="inbox-summary">{{ e.summary }}</p>
+                <div class="inbox-foot">
+                  {% if e.deadline_text %}<span class="due">{{ icon('clock') }} {{ e.deadline_text }}</span>{% endif %}
+                  <div class="quick-review" role="group" aria-label="评价这份奏折">
+                    <button type="button" data-review="like" aria-pressed="false" aria-label="点赞">{{ icon('like') }}<kbd data-key-hint="toggle_like">Q</kbd></button>
+                    <button type="button" data-review="dislike" aria-pressed="false" aria-label="点踩">{{ icon('like') }}<kbd data-key-hint="toggle_dislike">W</kbd></button>
+                    <button type="button" data-review="comment" aria-label="打开正事写朱批">{{ icon('note') }}<kbd data-key-hint="open_comment">E</kbd></button>
+                  </div>
+                  <div class="triage-actions">
+                    <button type="button" class="btn-confirm" data-triage-act="confirm" data-inbox-key="{{ card.key }}"
+                            aria-label="朱批纳入全局待办 · {{ e.title }}" title="确认进御批待办录">✓ 朱批纳入</button>
+                    <button type="button" class="btn-dismiss" data-triage-act="dismiss" data-inbox-key="{{ card.key }}"
+                            aria-label="留中不发忽略 · {{ e.title }}" title="忽略此条，不进待办">✕ 留中不发</button>
+                  </div>
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+          <div class="inbox-zero" id="inbox-zero" {% if inbox_list %}hidden{% endif %}>
+            <div class="seal-stamp large">今日退朝 · 奏折已清</div>
+            <p>{{ "已抓取的消息中没有紧急提醒，异常群请另行核对。" if error_groups and not inbox_list else (digest.highlights.no_urgent_notice_message if not inbox_list else "今日待批奏折已悉数处理完毕，已纳入条目可在右侧「御批待办录」跨日追踪。") }}</p>
+            <button type="button" class="link-btn" id="inbox-restore-all" hidden>复查已处理折子</button>
+          </div>
+        </div>
+
+        <div class="panel todo-panel" id="global-todo-board" aria-label="御批待办录">
+          <div class="panel-title">
+            {{ icon('check') }} <h3>御批待办录</h3>
+            <span class="number blue" id="todo-active-count">0</span>
+            <span class="panel-right">
+              <div class="todo-filter" role="group" aria-label="筛选待办状态">
+                <button type="button" data-todo-filter="active" aria-pressed="true">待办</button>
+                <button type="button" data-todo-filter="all" aria-pressed="false">全部</button>
+              </div>
+            </span>
+          </div>
+          <div class="todo-list" id="todo-list"></div>
+          <div class="todo-empty" id="todo-empty">尚无御批待办。在左侧点击「朱批纳入」即可跨日追踪重要事项。</div>
+        </div>
+      </div>
+
+      {% if amendment_rows %}
+        <section class="panel amendments" id="cross-day-amendments" aria-label="跨日变更与核对">
+          <div class="panel-title">{{ icon('clock') }}<h3>跨日变更与核对</h3><span class="number">{{ amendment_rows|length }}</span></div>
+          <div class="amendment-list">
+            {% for row in amendment_rows %}
+              {% set item = row.item %}
+              <article class="amendment-item status-{{ item.status }}" data-status="{{ item.status }}">
+                <div class="meta">
+                  <b class="level {{ 'urgent' if row.is_warning else 'important' }}">{{ row.status_label }}</b>
+                  <span class="meta-group">{{ item.chat_name }}</span>
+                  <strong>{{ item.title }}</strong>
+                  {% if item.linked_entry_id %}
+                    <a class="amendment-jump" href="#useful-{{ item.linked_entry_id }}" data-jump-zone="useful">查看详情</a>
+                  {% endif %}
+                </div>
+                <p class="amendment-summary">{{ item.summary }}</p>
+                <div class="amendment-deadline">
+                  {% if item.status == 'retracted' %}
+                    <span class="due">{{ icon('clock') }} 已撤回{% if item.previous_deadline %}（原 {{ item.previous_deadline }} 作废）{% endif %}</span>
+                  {% elif item.effective_deadline %}
+                    <span class="due">{{ icon('clock') }} <strong>有效截止</strong> {{ item.effective_deadline }}{% if item.previous_deadline and item.previous_deadline != item.effective_deadline %}（原 {{ item.previous_deadline }} 已替代）{% endif %}</span>
+                  {% elif item.previous_deadline %}
+                    <span class="due">{{ icon('clock') }} <strong>暂保留</strong> {{ item.previous_deadline }}</span>
+                  {% endif %}
+                  {% if row.key is defined and row.key %}
+                    <button type="button" class="btn-confirm" data-triage-act="confirm" data-inbox-key="{{ row.key }}" title="纳入御批待办录">✓ 朱批纳入</button>
+                  {% endif %}
+                </div>
+                <details class="amendment-evidence">
+                  <summary>核对两条依据{{ icon('down', 'chevron') }}</summary>
+                  <div class="evidence-grid">
+                    <div class="evidence-box">
+                      <div class="evidence-head"><strong>原通知</strong> · {{ item.origin_evidence.digest_date }}{% if item.origin_evidence.sender %} · {{ item.origin_evidence.sender }}{% endif %}{% if item.origin_evidence.timestamp %} ({{ item.origin_evidence.timestamp }}){% endif %}</div>
+                      <p>{{ item.origin_evidence.excerpt or '无摘录' }}</p>
+                    </div>
+                    {% if item.update_evidence %}
+                      <div class="evidence-box">
+                        <div class="evidence-head"><strong>今日变动</strong> · {{ item.update_evidence.digest_date }}{% if item.update_evidence.sender %} · {{ item.update_evidence.sender }}{% endif %}{% if item.update_evidence.timestamp %} ({{ item.update_evidence.timestamp }}){% endif %}</div>
+                        <p>{{ item.update_evidence.excerpt or '无摘录' }}</p>
+                      </div>
+                    {% endif %}
+                  </div>
+                </details>
+              </article>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+
+    </section>
+
+    <section class="filter-bar" aria-label="筛选折子" id="filters">
+      <label class="select-field">{{ icon('group') }}
+        <select id="group-filter" aria-label="按群聊筛选">
+          <option value="">全部群聊</option>
+          {% for gid, name in entry_groups %}<option value="{{ gid }}">{{ name }}</option>{% endfor %}
+        </select>{{ icon('down') }}
+      </label>
+      <button type="button" id="filter-toggle" aria-controls="filter-options" aria-expanded="false">筛选 {{ icon('down','chevron') }}</button>
+      <div id="filter-options">
+        <div class="segmented" role="group" aria-label="筛选内容">
+          <button type="button" data-focus="all" aria-pressed="true">不限</button>
+          <button type="button" data-focus="notice" aria-pressed="false">{{ icon('bell') }}提醒</button>
+          <button type="button" data-focus="resources" aria-pressed="false">{{ icon('clip') }}文件与链接</button>
+          <button type="button" data-focus="image" aria-pressed="false">{{ icon('image') }}有图</button>
+          {% if shares %}<button type="button" data-focus="share" aria-pressed="false">{{ icon('chat') }}聊天记录 {{ shares|length }}</button>{% endif %}
+        </div>
+        {% if useful_cards %}
+          <div class="categories" role="group" aria-label="正事折子分类">
+            <button type="button" data-useful-cat="all" aria-pressed="true">全部</button>
+            {% for tab in useful_category_tabs if tab.count %}
+              <button type="button" data-useful-cat="{{ tab.value }}" aria-pressed="false">{{ tab.label }} <small>{{ tab.count }}</small></button>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+      <button type="button" id="search-other" hidden></button>
+      <span id="result-count" role="status" aria-live="polite"></span>
+      <button class="clear" type="button" id="reset" hidden>清除筛选 {{ icon('close') }}</button>
+      <div class="item-steps" hidden>
+        <button type="button" data-item-step="-1" aria-label="上一条">{{ icon('prev') }}<kbd data-key-hint="prev_item">K</kbd></button>
+        <label class="item-jump">
+          <span class="item-position"></span>{{ icon('down') }}
+          <select id="item-index" aria-label="按标题跳到本栏条目"></select>
+        </label>
+        <button type="button" data-item-step="1" aria-label="下一条"><kbd data-key-hint="next_item">J</kbd>{{ icon('next') }}</button>
+      </div>
+    </section>
+    <div id="no-matches" class="empty" hidden>没有找到匹配条目。<button type="button" class="clear">清除筛选</button></div>
+
+    {% for kind, cards, title in [('useful', useful_cards, '正事折子'), ('fun', fun_cards, '坊间趣闻')] %}
+      <section class="zone" data-zone="{{ kind }}" id="zone-{{ kind }}">
+        <div class="section-title">
+          <h2>{{ title }}</h2><span class="number zone-count">{{ cards|length }}</span>
+        </div>
+        <div class="zone-scope-strip" data-scope-strip="{{ kind }}" hidden>
+          <div class="scope-pills" role="group" aria-label="{{ title }}时间范围">
+            <button type="button" data-zone-scope="current" aria-pressed="true">本期</button>
+            <button type="button" data-zone-scope="3d" aria-pressed="false">三日合刊</button>
+            <button type="button" data-zone-scope="custom" aria-pressed="false">自定义范围</button>
+          </div>
+          <div class="scope-custom-dates" data-zone-custom="{{ kind }}" hidden>
+            <input type="date" data-zone-start="{{ kind }}" aria-label="开始日期">
+            <span>至</span>
+            <input type="date" data-zone-end="{{ kind }}" aria-label="结束日期">
+          </div>
+          <span class="cluster-stats-pill" data-cluster-stats="{{ kind }}" hidden></span>
+          <label class="cluster-switch-label">
+            <span>话题聚合</span>
+            <button type="button" role="switch" class="toggle-switch compact" data-cluster-toggle="{{ kind }}" aria-checked="true" aria-label="切换话题聚合"></button>
+          </label>
+        </div>
+        <div class="split-pane v4-cluster-pane" data-v4-split="{{ kind }}" hidden>
+          <div class="v4-master-list" role="listbox" aria-label="{{ title }}聚合话题目录"></div>
+          <div class="v4-detail-pane" aria-label="{{ title }}聚合详情阅览区"></div>
+        </div>
+        {% if kind == 'fun' and (shares or (shares_omitted_count is defined and shares_omitted_count)) %}
+          <details class="share-shelf" id="shared-chats">
+            <summary>{{ icon('chat') }}<strong>群友分享的聊天记录</strong><span>{{ shares|length }} 份</span>{{ icon('down','chevron') }}</summary>
+            {% if shares %}
+              <div class="share-grid">
+                {% for share in shares %}
+                  {% set record = share.record %}
+                  <details class="share-item" data-group="{{ record.chat_id }}">
+                    <summary>
+                      <span class="share-meta">{{ record.chat_name }} · {{ record.shared_by }}<time>{{ record.timestamp }}</time></span>
+                      <strong>{{ share.teaser }}</strong>
+                      <span class="share-stat">{{ '聊天记录' if record.expanded else '卡片预览' }} · {{ record.lines|length }}{% if record.total and record.total != record.lines|length %} / {{ record.total }}{% endif %} 条{% if share.missing_pics %} · {{ share.missing_pics }} 张图需回 QQ 查看{% endif %} {{ icon('down','chevron') }}</span>
+                    </summary>
+                    {{ conversation(share.rows, record.chat_name, '转发节选' if not record.expanded else '合并转发') }}
+                  </details>
+                {% endfor %}
+              </div>
+            {% endif %}
+            {% if shares_omitted_count is defined and shares_omitted_count %}
+              <div class="share-footnote">另有 {{ shares_omitted_count }} 份仅含媒体或嵌套卡片的聊天记录已自动省略，请回 QQ 查看原记录。</div>
+            {% endif %}
+          </details>
+        {% endif %}
+        {% if cards %}
+          <div class="split-pane" data-split="{{ kind }}">
+            <div class="master-list" role="listbox" aria-label="{{ title }}目录">
+              {% for card in cards %}{{ master_item(card, kind, loop.first) }}{% endfor %}
+            </div>
+            <div class="detail-pane" aria-label="{{ title }}详情阅览区">
+              {% for card in cards %}{{ article(card, kind, loop.first) }}{% endfor %}
+            </div>
+          </div>
+        {% else %}
+          <div class="empty">本期暂无{{ title }}。</div>
+        {% endif %}
+      </section>
+    {% endfor %}
+
+    <section class="zone" id="zone-search" data-zone="search" hidden aria-label="跨期搜索结果">
+      <div class="section-title">
+        <h2>跨期检索</h2><span class="number blue" id="v4-search-count">0</span>
+        <span class="label" id="v4-search-subtitle"></span>
+        <button type="button" class="clear" id="v4-search-close">返回阅读 {{ icon('close') }}</button>
+      </div>
+      <div class="split-pane v4-search-pane" id="v4-search-pane">
+        <div class="v4-master-list" id="v4-search-master" role="listbox" aria-label="搜索结果目录"></div>
+        <div class="v4-detail-pane" id="v4-search-detail" aria-label="搜索结果详情"></div>
+      </div>
+      <div id="v4-search-empty" class="empty" hidden>未找到匹配的历史记录。</div>
+    </section>
+
+    <section class="zone" id="zone-saved" data-zone="saved" hidden>
+      <div class="section-title">
+        <h2>御览藏书</h2>
+        <span class="number blue" id="saved-zone-count">0</span>
+        <span class="label">仅收录你亲手点「藏」留存的精华折子 · 赞/踩/朱批记录与偏好已归入右上角 ⚙ 朝政设置</span>
+      </div>
+      <div class="saved-subtabs" role="tablist" aria-label="御览藏书分类">
+        <button type="button" role="tab" data-saved-tab="saved" aria-selected="true">我的收藏</button>
+        <button type="button" role="tab" data-saved-tab="resources" aria-selected="false" hidden>资源中心</button>
+        <button type="button" role="tab" data-saved-tab="topics" aria-selected="false" hidden>追踪话题</button>
+      </div>
+      <div class="saved-pane" data-saved-pane="saved">
+        <div id="saved-list" class="saved-grid"></div>
+      </div>
+      <div class="saved-pane" data-saved-pane="resources" hidden>
+        <div id="resource-center"></div>
+      </div>
+      <div class="saved-pane" data-saved-pane="topics" hidden>
+        <div id="tracked-topics"></div>
+      </div>
+    </section>
+
+    <section class="zone" id="zone-quiet" data-zone="quiet">
+      <div class="section-title">
+        <h2>各部报备</h2>
+        <span class="label">已提炼 {{ quiet_counts.digested }}　已降噪 {{ quiet_counts.filtered_noise }}　静默 {{ quiet_counts.quiet }}　跳过 {{ quiet_counts.skipped }}　异常 {{ quiet_counts.error }}</span>
+      </div>
+      <details id="quiet-details" class="panel" {% if error_groups %}open{% endif %}>
+        <summary>查看 {{ quiet_rows|length }} 个群的报备情况 {{ icon('down','chevron') }}</summary>
+        <div class="table-scroll">
+          <table class="quiet-table">
+            <thead><tr><th>群聊</th><th>类型</th><th>消息</th><th>过滤</th><th>正事 / 趣闻</th><th>状态</th></tr></thead>
+            <tbody>
+            {% for row in quiet_rows %}
+              {% set g = row.group %}
+              <tr><td>{{ g.chat_name }}</td><td>{{ row.profile_label }}</td><td>{{ g.raw_count }}</td>
+                <td>{{ g.filtered_bot_count + g.filtered_noise_count }}</td><td>{{ g.useful_count }} / {{ g.fun_count }}</td>
+                <td><strong>{{ row.status_label_zh }}</strong> {{ g.one_liner or g.error_message or "" }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <div id="feedback-toast" role="status" aria-live="polite" hidden></div>
+
+  <footer class="wrap">
+    <span>{{ icon('letter') }} {{ generated_label }} 呈递 · {{ '模型摘要' if digest.mode == 'ai_full' else '局部补录' if digest.mode == 'ai_partial_fallback' else '原文提取' }}</span>
+    <span class="image-stats">正文用图 {{ stats.images_displayed }} 张 · 成功解析 {{ stats.images_resolved }} 张 · 不可用 {{ stats.images_unavailable }} 张</span>
+    {% if is_degraded %}
+      <button class="footer-pill degraded" type="button" popovertarget="generation-note" title="查看生成说明">
+        {{ icon('info') }} {{ '局部补录' if digest.mode == 'ai_partial_fallback' else '降级直出模式' }}
+      </button>
+      <p id="generation-note" popover>{{ digest.degraded_reason or '本期按原消息提取，未使用模型摘要。' }}</p>
+    {% endif %}
+    <div class="page-keys" aria-label="切换栏目">
+      <button type="button" data-step="-1" aria-label="上一栏目">{{ icon('prev') }} <kbd data-key-hint="prev_section">[</kbd></button>
+      切换栏目
+      <button type="button" data-step="1" aria-label="下一栏目"><kbd data-key-hint="next_section">]</kbd> {{ icon('next') }}</button>
+    </div>
+      <button type="button" class="feedback-status" id="storage-mode" title="打开朝政设置 · 查看批阅记录与连接状态"></button>
+  </footer>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <div class="settings-head">
+      <h2 id="settings-title">{{ icon('settings') }} 朝政设置</h2>
+      <button type="button" class="icon-btn" id="settings-close" aria-label="关闭设置">{{ icon('close') }}</button>
+    </div>
+    <div class="settings-tabs" role="tablist" aria-label="设置分类">
+      <button type="button" role="tab" data-settings-tab="shortcuts" aria-selected="true">快捷键配置</button>
+      <button type="button" role="tab" data-settings-tab="curation" aria-selected="false">选材与屏蔽旨意</button>
+      <button type="button" role="tab" data-settings-tab="activity" aria-selected="false">批阅记录与数据</button>
+    </div>
+    <div class="settings-body">
+      <section class="settings-pane" data-settings-pane="shortcuts">
+        <p class="settings-note">点击任意按键开始录制新快捷键（输入框聚焦时自动静默，不会误触）。</p>
+        <div class="settings-warn" id="shortcut-conflict" role="alert" hidden></div>
+        <div class="shortcut-list" id="shortcut-list"></div>
+        <div class="settings-footer-row">
+          <span class="settings-note" id="settings-storage-hint"></span>
+          <button type="button" class="btn-secondary" id="reset-shortcuts">恢复默认快捷键</button>
+        </div>
+      </section>
+
+      <section class="settings-pane" data-settings-pane="curation" hidden>
+        <div class="switch-row">
+          <div class="switch-copy">
+            <strong>跳过我本人已参与发言的话题</strong>
+            <small>避免日报重复呈递你自己刚聊完或发过文件的话题（若后续有人 @你待复仍会保留）。</small>
+          </div>
+          <button type="button" role="switch" class="toggle-switch" id="toggle-skip-self" aria-checked="true" aria-label="跳过我本人已参与发言的话题"></button>
+        </div>
+        <div class="switch-row">
+          <div class="switch-copy">
+            <strong>屏蔽拼车/号贩子等广告通知</strong>
+            <small>自动过滤 @全体成员 拼车广告、引流二维码、返利链接等伪通知。</small>
+          </div>
+          <button type="button" role="switch" class="toggle-switch" id="toggle-block-ads" aria-checked="true" aria-label="屏蔽拼车或号贩子广告"></button>
+        </div>
+        <div class="mute-box">
+          <strong>自定义屏蔽关键词</strong>
+          <form class="chip-form" id="mute-keyword-form">
+            <input type="text" id="mute-keyword-input" maxlength="40" placeholder="输入想屏蔽的词，如「拼车」「返利」" autocomplete="off">
+            <button type="submit" class="btn-confirm">添加</button>
+          </form>
+          <div class="chip-list" id="mute-keyword-list"></div>
+        </div>
+        <div class="preference-info">
+          <h4>AI 学习到的批阅偏好</h4>
+          <div id="preference-summary" role="status">读取中…</div>
+          <p id="curation-pref-note">下期呈递会综合你的赏/退/朱批记录与上述开关自动调整优先级。</p>
+        </div>
+      </section>
+
+      <section class="settings-pane" data-settings-pane="activity" hidden>
+        <div class="preference-info">
+          <h4>外观与动效</h4>
+          <div class="appearance-controls">
+            <button type="button" class="btn-secondary" id="settings-theme-btn">切换晨批 / 夜批主题</button>
+            <button type="button" class="btn-secondary" id="motion-toggle" aria-label="关闭动效" title="关闭动效">{{ icon('pause','when-moving') }}{{ icon('play','when-still') }} <span id="motion-label">关闭动效</span></button>
+            <button type="button" class="btn-secondary" id="settings-replay-court">{{ icon('gate') }} 重演上朝开屏</button>
+          </div>
+        </div>
+        <div class="preference-info">
+          <h4 id="storage-title"></h4>
+          <p id="storage-description"></p>
+          <div class="transfer">
+            {% if not stats.sample %}<a href="qqdigest://date/{{ digest.digest_date }}" id="start-reader" hidden>{{ icon('link') }} 打开本机阅读器</a>{% endif %}
+            <button type="button" id="export-feedback" hidden>导出本页反馈</button>
+            <label id="import-feedback" hidden>导入离线反馈<input type="file" accept="application/json,.json"></label>
+          </div>
+        </div>
+        <div>
+          <div class="section-title" style="margin-bottom:8px;">
+            <h3 style="font-size:15px;">我的批阅记录</h3>
+            <div class="categories" role="group" aria-label="筛选批阅记录">
+              <button type="button" data-activity="all" aria-pressed="true">全部记录</button>
+              <button type="button" data-activity="like" aria-pressed="false">赏过</button>
+              <button type="button" data-activity="dislike" aria-pressed="false">退过</button>
+              <button type="button" data-activity="comment" aria-pressed="false">朱批</button>
+            </div>
+          </div>
+          <div id="activity-history"></div>
+        </div>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="topic-merge-dialog" aria-labelledby="topic-merge-title">
+    <div class="settings-head">
+      <h2 id="topic-merge-title">{{ icon('layers') }} 合并话题</h2>
+      <button type="button" class="icon-btn" id="topic-merge-close" aria-label="关闭合并对话框">{{ icon('close') }}</button>
+    </div>
+    <div class="settings-body">
+      <p class="settings-note" id="topic-merge-hint">选择要并入的目标话题，合并后将覆盖同主题异面隔离规则。</p>
+      <div id="topic-merge-list" class="topic-merge-list"></div>
+    </div>
+  </dialog>
+
+  <dialog id="chat-window" aria-label="放大聊天记录"></dialog>
+  <dialog id="lightbox" aria-label="图片预览">
+    <button type="button" class="round" id="lb-close" aria-label="关闭大图">{{ icon('close') }}</button>
+    <button type="button" class="round" id="lb-prev" aria-label="上一张">{{ icon('prev') }}</button>
+    <figure><img id="lb-img" alt=""><figcaption id="lb-caption"></figcaption></figure>
+    <button type="button" class="round" id="lb-next" aria-label="下一张">{{ icon('next') }}</button>
+  </dialog>
+
+  {% set ns = namespace(triage_items={}, ics_map={}) %}
+  {% for c in inbox_list %}
+    {% if c.triage_item is defined and c.triage_item %}
+      {% set _ = ns.triage_items.update({c.key: c.triage_item}) %}
+    {% else %}
+      {% set _ = ns.triage_items.update({c.key: {
+        "notice_key": c.notice_key if c.notice_key is defined else c.key,
+        "chat_id": c.entry.chat_id,
+        "chat_name": c.entry.chat_name,
+        "title": c.entry.title,
+        "summary": c.entry.summary,
+        "deadline_text": c.entry.deadline_text or "",
+        "previous_deadlines": [],
+        "amendment_status": "",
+        "origin_excerpt": c.entry.summary,
+        "update_excerpt": "",
+        "source_day": digest.digest_date,
+        "anchor": "useful-" ~ c.entry.entry_id,
+        "needs_reply": c.needs_reply if c.needs_reply is defined else false
+      }}) %}
+    {% endif %}
+  {% endfor %}
+  {% for r in amendment_rows %}
+    {% if r.key is defined and r.key and r.triage_item is defined and r.triage_item %}
+      {% set _ = ns.triage_items.update({r.key: r.triage_item}) %}
+    {% endif %}
+    {% if r.key is defined and r.key and r.ics_data is defined and r.ics_data %}
+      {% set _ = ns.ics_map.update({r.key: r.ics_data}) %}
+    {% endif %}
+  {% endfor %}
+  {% for c in useful_cards %}
+    {% if c.ics_data is defined and c.ics_data %}
+      {% set _ = ns.ics_map.update({c.key: c.ics_data}) %}
+    {% elif c.entry.deadline_text %}
+      {% set _ = ns.ics_map.update({c.key: {
+        "title": c.entry.title,
+        "description": c.entry.summary,
+        "location": c.entry.chat_name,
+        "deadline_text": c.entry.deadline_text,
+        "date": "",
+        "start_time": "",
+        "all_day": true,
+        "uid": c.key ~ "@qq-digest.local"
+      }}) %}
+    {% endif %}
+  {% endfor %}
+  <script type="application/json" id="digest-meta">{{ {
+    "default_shortcuts": default_shortcuts if default_shortcuts is defined else {},
+    "default_curation": default_curation if default_curation is defined else {},
+    "triage_items": ns.triage_items,
+    "ics_map": ns.ics_map
+  } | tojson }}</script>
+  <script>
+    {% include 'calendar.js' %}
+    {% include 'feedback.js' %}
+    {% include 'v4_workspace.js' %}
+    {% include 'reader.js' %}
+  </script>
+</body>
+</html>

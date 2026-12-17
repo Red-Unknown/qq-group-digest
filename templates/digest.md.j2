@@ -1,0 +1,219 @@
+---
+date: {{ digest.digest_date }}
+tags:
+  - qq-digest
+  - daily
+window_start: {{ digest.window_start.isoformat() | yaml_quote }}
+window_end: {{ digest.window_end.isoformat() | yaml_quote }}
+mode: {{ digest.mode }}
+degraded_mode: {{ "true" if is_degraded else "false" }}
+groups_monitored: {{ stats.monitored_groups }}
+groups_active: {{ stats.active_groups | default(0) }}
+useful_count: {{ stats.useful_count }}
+fun_count: {{ stats.fun_count }}
+images_resolved: {{ stats.images_resolved }}
+images_displayed: {{ stats.images_displayed }}
+---
+
+# QQ 群日报 · {{ digest.digest_date }}
+
+> 覆盖窗口：`{{ window_label }}` · 监测 **{{ stats.monitored_groups }}** 群（活跃 **{{ stats.active_groups | default(0) }}** 群）· 扫描 **{{ stats.total_messages | default(0) }}** 条消息 · 有益 **{{ stats.useful_count }}** 条 · 有趣 **{{ stats.fun_count }}** 条 · 正文用图 **{{ stats.images_displayed }}** 张
+
+{% if is_degraded %}
+> [!warning] {{ "原消息补录" if digest.mode == "ai_partial_fallback" else "原文提取" }}
+> {{ (digest.degraded_reason or "本期按原消息提取。") | md_text }}
+
+{% endif %}
+{% if error_groups %}
+> [!danger] 群组抓取异常
+{% for row in error_groups %}
+> - **{{ row.group.chat_name | md_text }}**：{{ (row.group.error_message or row.group.one_liner) | md_text }}
+{% endfor %}
+
+{% endif %}
+## ⚡ 今日速览（30 秒看完）
+
+> [!important] 优先提醒（{{ digest.highlights.urgent_notices|length }} 条）
+{% if digest.highlights.urgent_notices %}
+{% for notice in digest.highlights.urgent_notices %}
+> - {{ notice | md_text }}
+{% endfor %}
+{% elif error_groups %}
+> 已抓取的消息中没有紧急提醒，异常群请另行核对。
+{% else %}
+> {{ digest.highlights.no_urgent_notice_message | md_text }}
+{% endif %}
+
+- **💡 值得一读**：{{ (digest.highlights.top_useful_takeaway or "今日暂无高优先级技术或课程干货。") | md_text }}
+- **😂 轻松一刻**：{{ (digest.highlights.top_fun_highlight or "今日群聊较平静，暂无突出的整活场面。") | md_text }}
+{% if amendment_rows %}
+
+> [!warning] 跨日变更与核对（{{ amendment_rows|length }} 条）
+{% for row in amendment_rows %}
+{% set item = row.item %}
+> - **[{{ row.status_label }}] {{ item.chat_name | md_text }} · {{ item.title | md_text }}**：{{ item.summary | md_text }}
+>   - 原通知（{{ item.origin_evidence.digest_date }}{% if item.origin_evidence.sender %} · {{ item.origin_evidence.sender | md_text }}{% endif %}）：{{ (item.origin_evidence.excerpt or '无摘录') | md_text }}
+{% if item.update_evidence %}
+>   - 今日变动（{{ item.update_evidence.digest_date }}{% if item.update_evidence.sender %} · {{ item.update_evidence.sender | md_text }}{% endif %}）：{{ (item.update_evidence.excerpt or '无摘录') | md_text }}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if top_fun_media %}
+{% if top_fun_media.available %}
+
+![{{ (top_fun_media.caption or digest.highlights.top_fun_highlight or "今日最佳一乐") | md_alt }}]({{ top_fun_media.src }})
+{% else %}
+> *[图片不可用：{{ top_fun_media.reason | md_text }}]*
+{% endif %}
+{% endif %}
+
+---
+
+## 📚 有益信息
+
+{% if useful_cards %}
+{% for card in useful_cards %}
+{% set entry = card.entry %}
+### {{ loop.index }}. {{ entry.title | md_text }}
+
+- **来源**：{{ entry.chat_name | md_text }} · **分类**：{{ card.category_label }} · **重要度**：{{ card.importance_label }}{% if entry.needs_reply is defined and entry.needs_reply %} · **📌 点名待复 (@我待回复)**{% endif %}{% if entry.timestamp_range %} · **时间**：{{ entry.timestamp_range | md_text }}{% endif %}{% if entry.deadline_text %} · **⏰ DDL**：{{ entry.deadline_text | md_text }}{% endif %}
+
+{{ entry.summary | md_text }}
+
+{% if entry.action_items %}
+{% for act in entry.action_items %}
+- [ ] {{ act | md_text }}
+{% endfor %}
+
+{% endif %}
+{% if card.files %}
+- **群文件**：{% for f in card.files %}{{ f.file_name | md_text }}{% if f.size_text %}（{{ f.size_text }}）{% endif %}{% if not loop.last %}、{% endif %}{% endfor %}
+
+{% endif %}
+{% if card.safe_links %}
+- **相关链接**：{% for lnk in card.safe_links %}[{{ lnk.title | md_alt }}]({{ lnk.url | md_link }}){% if not loop.last %} · {% endif %}{% endfor %}
+
+{% endif %}
+{% if card.media_items %}
+{% for m in card.media_items %}
+{% if m.available %}
+![{{ (m.caption or entry.title) | md_alt }}]({{ m.src }})
+{% if m.caption %}
+*图注：{{ m.caption | md_text }}*
+{% endif %}
+{% else %}
+> *[图片不可用：{{ m.reason | md_text }}]*
+{% endif %}
+
+{% endfor %}
+{% endif %}
+{% if entry.quote_turns %}
+> [!quote]- 原话脉络（{{ entry.quote_turns|length }} 条）
+{% for turn in entry.quote_turns %}
+{% if turn.reply_text %}
+>   ↳ 引用 {{ (turn.reply_sender or '前文') | md_text }}「{{ turn.reply_text | md_text }}」
+{% endif %}
+> - **{{ turn.sender | md_text }}**{% if turn.timestamp %} ({{ turn.timestamp | md_text }}){% endif %}：{{ (turn.text or ('[聊天记录]' if turn.forward_lines else '[图片]')) | md_text }}
+{% for fl in turn.forward_lines[:5] %}
+>   - **{{ fl.sender | md_text }}**：{{ (fl.text or ('[嵌套聊天记录]' if fl.nested_lines else '[图片]')) | md_text }}
+{% endfor %}
+{% endfor %}
+
+{% endif %}
+{% endfor %}
+{% else %}
+*本周期各课程、通知与技术群未发现重要新增干货。*
+
+{% endif %}
+---
+
+## 😂 有趣信息
+
+{% if fun_cards %}
+{% for card in fun_cards %}
+{% set entry = card.entry %}
+### {{ loop.index }}. {{ entry.title | md_text }}
+
+- **来源**：{{ entry.chat_name | md_text }} · **类型**：{{ card.category_label }}{% if entry.timestamp_range %} · **时间**：{{ entry.timestamp_range | md_text }}{% endif %}
+
+{{ entry.summary | md_text }}
+
+{% if entry.quote_turns %}
+> [!quote]- 名场面对话
+{% for turn in entry.quote_turns %}
+{% if turn.reply_text %}
+>   ↳ 引用 {{ (turn.reply_sender or '前文') | md_text }}「{{ turn.reply_text | md_text }}」
+{% endif %}
+> - **{{ turn.sender | md_text }}**{% if turn.timestamp %} ({{ turn.timestamp | md_text }}){% endif %}：{{ (turn.text or ('[聊天记录]' if turn.forward_lines else '[图片]')) | md_text }}
+{% for fl in turn.forward_lines[:5] %}
+>   - **{{ fl.sender | md_text }}**：{{ (fl.text or ('[嵌套聊天记录]' if fl.nested_lines else '[图片]')) | md_text }}
+{% endfor %}
+{% endfor %}
+
+{% endif %}
+{% if entry.punchline %}
+> [!tip] 梗点 / 金句
+> {{ entry.punchline | md_text }}
+
+{% endif %}
+{% if card.media_items %}
+{% for m in card.media_items %}
+{% if m.available %}
+![{{ (m.caption or entry.punchline or entry.title) | md_alt }}]({{ m.src }})
+{% if m.caption %}
+*图注：{{ m.caption | md_text }}*
+{% endif %}
+{% else %}
+> *[图片不可用：{{ m.reason | md_text }}]*
+{% endif %}
+
+{% endfor %}
+{% endif %}
+{% endfor %}
+{% else %}
+*本周期群聊氛围较为平稳，暂无特别突出的名场面或梗图合集。*
+
+{% endif %}
+---
+
+{% macro md_share_rows(rows, prefix='> ') %}
+{% for row in rows %}
+{{ prefix }}- **{{ row.name | md_text }}**{% if row.body %}　{{ row.body | md_text }}{% if row.repeats > 1 %} × {{ row.repeats }}{% endif %}{% elif row.nested_rows %}　[{{ (row.nested_title or '嵌套聊天记录') | md_text }}]{% endif %}{% if not row.missing and row.missing_photos %}（另有 {{ row.missing_photos }} 张图需回 QQ 查看）{% endif %}{{ '\n' -}}
+{% for m in row.photos %}
+{{ prefix }}  ![聊天图片]({{ m.src }})
+{% endfor %}
+{% if row.nested_rows %}
+{{ md_share_rows(row.nested_rows, prefix ~ '  ') }}
+{% endif %}
+{% endfor %}
+{% endmacro %}
+{% if shares or (shares_omitted_count is defined and shares_omitted_count) %}
+## 群友分享的聊天记录
+
+{% for share in shares %}
+{% set record = share.record %}
+> [!quote]- {{ record.chat_name | md_text }} · {{ record.shared_by | md_text }} · {{ record.timestamp | md_text }} · {{ '转发' if record.expanded else '卡片预览' }} {{ record.lines|length }} 条
+{{ md_share_rows(share.rows, '> ') }}
+{% endfor %}
+{% if shares_omitted_count is defined and shares_omitted_count %}
+> *另有 {{ shares_omitted_count }} 份仅含媒体或嵌套卡片的聊天记录已自动折叠省略，请回 QQ 查看原记录。*
+
+{% endif %}
+{% endif %}
+## 群聊概况
+
+- 统计：已提炼 {{ quiet_counts.digested }} · 已降噪 {{ quiet_counts.filtered_noise }} · 静默 {{ quiet_counts.quiet }} · 跳过 {{ quiet_counts.skipped }} · 异常 {{ quiet_counts.error }}
+
+{% if quiet_rows %}
+| 群聊名称 | 档位 | 原始消息 | 已过滤 | 提炼(益/趣) | 状态 |
+| --- | --- | ---: | ---: | --- | --- |
+{% for row in quiet_rows %}
+{% set g = row.group %}
+| {{ g.chat_name | md_cell }} | {{ row.profile_label }} | {{ g.raw_count }} | {{ g.filtered_bot_count + g.filtered_noise_count }} | {{ g.useful_count }} / {{ g.fun_count }} | [{{ row.status_label_zh }}] {{ (g.one_liner or g.error_message or "已检查完毕") | md_cell }} |
+{% endfor %}
+{% else %}
+*暂无群组健康度记录。*
+{% endif %}
+
+---
+*生成于 {{ generated_label }} · 模式 `{{ digest.mode }}` · 正文用图 {{ stats.images_displayed }} 张 · 成功解析 {{ stats.images_resolved }} 张 · 不可用 {{ stats.images_unavailable }} 张*

@@ -1,0 +1,865 @@
+/* Morning Court Opening Ceremony ("上朝"开屏仪式动画 · 单击启殿) */
+#court-curtain {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  overflow: hidden;
+  isolation: isolate;
+  perspective: 1800px;
+  perspective-origin: 50% 50%;
+  user-select: none;
+  -webkit-user-select: none;
+  contain: layout style;
+}
+
+:root[data-court] #court-curtain {
+  display: block;
+}
+
+:root[data-court="opening"] #court-curtain {
+  cursor: pointer;
+}
+
+:root[data-court="opening"] body,
+:root[data-court="unlocking"] body {
+  overflow: hidden;
+}
+
+:root[data-court="parting"] #court-curtain,
+:root[data-court="skipping"] #court-curtain {
+  pointer-events: none;
+}
+
+:root:not(.js) #court-curtain,
+:root:not(.js) #replay-court,
+[data-motion="off"] #court-curtain,
+[data-motion="off"] #replay-court {
+  display: none !important;
+}
+
+/* Radiant dawn / lantern light behind the doors */
+.court-light {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 48% 86% at 50% 50%, #fff8df 0%, #f8d487d9 30%, #e7a94f4d 58%, transparent 80%);
+  transform: scale(0.92);
+}
+
+[data-theme="dark"] .court-light {
+  background:
+    radial-gradient(ellipse 50% 84% at 50% 50%, #fff0c4e8 0%, #e8ad52a8 32%, #29466e40 62%, transparent 82%);
+}
+
+:root[data-court="unlocking"] .court-light {
+  animation: court-light-charge 280ms var(--ease-out) forwards;
+}
+
+:root[data-court="parting"] .court-light {
+  animation: court-light-bloom 1120ms var(--ease-out) forwards;
+}
+
+:root[data-court="skipping"] .court-light {
+  opacity: 0;
+}
+
+/* Palace gate leaves */
+.court-gates {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  transform-style: preserve-3d;
+}
+
+.court-leaf {
+  --lacquer-hi: #9a261e;
+  --lacquer-mid: #7a1a15;
+  --lacquer-lo: #4b0e0b;
+  --lacquer-edge: #350907;
+  --gold-line: rgba(235, 195, 118, 0.42);
+  --gold-soft: rgba(235, 195, 118, 0.16);
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(50% + 2px);
+  overflow: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 170, 0.022) 0px,
+      rgba(255, 224, 170, 0.022) 2px,
+      transparent 2px,
+      transparent 11px,
+      rgba(0, 0, 0, 0.045) 11px,
+      rgba(0, 0, 0, 0.045) 13px
+    ),
+    radial-gradient(ellipse 95% 78% at var(--door-glow-x, 100%) 44%, var(--lacquer-hi) 0%, var(--lacquer-mid) 54%, var(--lacquer-lo) 100%);
+  box-shadow: inset 0 0 80px rgba(18, 3, 2, 0.48);
+}
+
+[data-theme="dark"] .court-leaf {
+  --lacquer-hi: #1b2e4a;
+  --lacquer-mid: #101d31;
+  --lacquer-lo: #070e1a;
+  --lacquer-edge: #040911;
+  --gold-line: rgba(236, 192, 120, 0.36);
+  --gold-soft: rgba(236, 192, 120, 0.12);
+  box-shadow: inset 0 0 90px rgba(2, 6, 14, 0.72);
+}
+
+.court-leaf.left {
+  left: -1px;
+  --door-glow-x: 100%;
+  transform-origin: 0% 50%;
+  border-right: 2px solid var(--lacquer-edge);
+}
+
+.court-leaf.right {
+  right: -1px;
+  --door-glow-x: 0%;
+  transform-origin: 100% 50%;
+  border-left: 2px solid var(--lacquer-edge);
+}
+
+/* Inner palace panel molding */
+.court-leaf::before {
+  content: "";
+  position: absolute;
+  inset: clamp(18px, 3vh, 34px) clamp(16px, 2.8vw, 38px);
+  border: 1.5px solid var(--gold-line);
+  box-shadow:
+    inset 0 0 0 6px transparent,
+    inset 0 0 0 7px var(--gold-soft),
+    0 0 0 1px rgba(0, 0, 0, 0.25);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+/* Center vertical stile highlight */
+.court-leaf::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  pointer-events: none;
+}
+
+.court-leaf.left::after {
+  right: 0;
+  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.28) 72%, rgba(240, 200, 125, 0.28) 100%);
+}
+
+.court-leaf.right::after {
+  left: 0;
+  background: linear-gradient(270deg, transparent, rgba(0, 0, 0, 0.28) 72%, rgba(240, 200, 125, 0.28) 100%);
+}
+
+/* Corner fretwork ornaments */
+.door-corner {
+  position: absolute;
+  width: clamp(32px, 4vw, 52px);
+  height: clamp(32px, 4vw, 52px);
+  color: var(--gold-line);
+  pointer-events: none;
+}
+
+.door-corner.tl { top: clamp(24px, 3.8vh, 42px); left: clamp(22px, 3.4vw, 46px); }
+.door-corner.tr { top: clamp(24px, 3.8vh, 42px); right: clamp(22px, 3.4vw, 46px); transform: scaleX(-1); }
+.door-corner.bl { bottom: clamp(24px, 3.8vh, 42px); left: clamp(22px, 3.4vw, 46px); transform: scaleY(-1); }
+.door-corner.br { bottom: clamp(24px, 3.8vh, 42px); right: clamp(22px, 3.4vw, 46px); transform: scale(-1); }
+
+/* Gilded palace door studs (九宫乳钉) framed on outer door wings */
+.door-studs {
+  position: absolute;
+  top: 13%;
+  bottom: 13%;
+  width: min(240px, 44%);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(5, 1fr);
+  place-items: center;
+  pointer-events: none;
+  opacity: 0.82;
+}
+
+.court-leaf.left .door-studs {
+  left: clamp(28px, 4.8vw, 84px);
+}
+
+.court-leaf.right .door-studs {
+  right: clamp(28px, 4.8vw, 84px);
+}
+
+.door-studs i {
+  display: block;
+  width: clamp(12px, 1.5vw, 20px);
+  height: clamp(12px, 1.5vw, 20px);
+  border-radius: 50%;
+  background: radial-gradient(circle at 33% 28%, #fff4ca 0%, #e4b55a 32%, #a67122 72%, #59360c 100%);
+  box-shadow:
+    0 3px 6px rgba(10, 2, 2, 0.52),
+    inset 0 -1px 2px rgba(56, 28, 4, 0.6);
+}
+
+[data-theme="dark"] .door-studs {
+  opacity: 0.56;
+}
+
+/* Brass beast-head door knockers (铺首衔环) positioned cleanly below the imperial plaque */
+.door-knocker {
+  position: absolute;
+  top: 68%;
+  width: clamp(56px, 6.4vw, 88px);
+  height: clamp(106px, 12.2vw, 164px);
+  transform: translateY(-50%);
+  pointer-events: none;
+  filter: drop-shadow(0 10px 16px rgba(10, 2, 2, 0.58));
+  transition: filter 220ms var(--ease-out);
+}
+
+.court-leaf.left .door-knocker {
+  right: -2px;
+}
+
+.court-leaf.right .door-knocker {
+  left: -2px;
+  transform: translateY(-50%) scaleX(-1);
+}
+
+.knocker-ring {
+  transform-box: fill-box;
+  transform-origin: 50% 10%;
+  transition: transform 220ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-court="opening"] #court-curtain:hover .door-knocker {
+    filter: drop-shadow(0 10px 22px rgba(246, 204, 118, 0.42));
+  }
+  :root[data-court="opening"] #court-curtain:hover .knocker-ring {
+    transform: rotate(-4deg);
+  }
+}
+
+:root[data-court="unlocking"] .knocker-ring {
+  animation: court-ring-clink 320ms var(--ease-out) forwards;
+}
+
+/* Door opening / skipping motion */
+:root[data-court="parting"] .court-leaf.left {
+  animation: court-door-left 1160ms cubic-bezier(0.52, 0.02, 0.16, 1) forwards;
+}
+
+:root[data-court="parting"] .court-leaf.right {
+  animation: court-door-right 1160ms cubic-bezier(0.52, 0.02, 0.16, 1) forwards;
+}
+
+:root[data-court="skipping"] #court-curtain {
+  animation: court-skip-fade 170ms var(--ease-out) forwards;
+}
+
+:root[data-court="skipping"] .court-leaf.left {
+  animation: court-skip-left 170ms var(--ease-out) forwards;
+}
+
+:root[data-court="skipping"] .court-leaf.right {
+  animation: court-skip-right 170ms var(--ease-out) forwards;
+}
+
+/* Central vertical dawn slit */
+.court-slit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 6px;
+  margin-left: -3px;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transform: scaleY(0.12) scaleX(0.35);
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    #f6ca73aa 18%,
+    #fff7df 50%,
+    #f6ca73aa 82%,
+    transparent 100%
+  );
+  box-shadow: 0 0 28px 6px rgba(255, 224, 146, 0.72);
+}
+
+:root[data-court="opening"] .court-slit {
+  animation:
+    court-slit-arrive 900ms var(--ease-out) forwards,
+    court-slit-breathe 2.6s ease-in-out 900ms infinite alternate;
+}
+
+:root[data-court="unlocking"] .court-slit {
+  animation: court-slit-surge 280ms var(--ease-out) forwards;
+}
+
+:root[data-court="parting"] .court-slit {
+  animation: court-slit-flash 620ms var(--ease-out) forwards;
+}
+
+:root[data-court="skipping"] .court-slit {
+  opacity: 0;
+}
+
+/* Golden light motes scattering as doors part */
+.court-motes {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.court-mote {
+  position: absolute;
+  left: 50%;
+  top: var(--my, 50%);
+  width: var(--ms, 6px);
+  height: var(--ms, 6px);
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle, #fff8dc 0%, #f5c96e 55%, transparent 100%);
+  box-shadow: 0 0 10px rgba(255, 222, 138, 0.75);
+}
+
+:root[data-court="parting"] .court-mote {
+  animation: court-mote-drift var(--md, 960ms) var(--ease-out) var(--mdel, 0ms) forwards;
+}
+
+/* Ceremonial centerpiece imperial horizontal plaque (金边御匾) */
+.court-emblem {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px clamp(150px, 25vh, 236px);
+  text-align: center;
+  pointer-events: none;
+}
+
+.court-plaque {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(9px, 1.5vh, 15px);
+  padding: clamp(20px, 3vh, 32px) clamp(26px, 4.4vw, 54px);
+  max-width: min(600px, 90vw);
+  border-radius: 10px;
+  border: 1.5px solid rgba(235, 195, 118, 0.56);
+  background: linear-gradient(180deg, rgba(58, 13, 10, 0.9) 0%, rgba(36, 7, 6, 0.94) 100%);
+  box-shadow:
+    inset 0 0 0 5px transparent,
+    inset 0 0 0 6px rgba(235, 195, 118, 0.24),
+    0 20px 56px rgba(10, 2, 2, 0.58),
+    0 0 0 1px rgba(0, 0, 0, 0.35);
+  will-change: transform, opacity, filter;
+}
+
+[data-theme="dark"] .court-plaque {
+  border-color: rgba(236, 192, 120, 0.5);
+  background: linear-gradient(180deg, rgba(13, 25, 44, 0.92) 0%, rgba(6, 13, 25, 0.95) 100%);
+  box-shadow:
+    inset 0 0 0 5px transparent,
+    inset 0 0 0 6px rgba(236, 192, 120, 0.2),
+    0 22px 60px rgba(0, 4, 12, 0.72),
+    0 0 0 1px rgba(0, 0, 0, 0.48);
+}
+
+:root[data-court="unlocking"] .court-plaque,
+:root[data-court="opening"] .court-plaque {
+  opacity: 1;
+}
+
+:root[data-court="parting"] .court-plaque {
+  animation: court-plaque-exit 480ms var(--ease-out) forwards;
+}
+
+:root[data-court="skipping"] .court-plaque {
+  opacity: 0;
+}
+
+.court-filigree {
+  width: clamp(150px, 28vw, 248px);
+  height: 16px;
+  color: #e6be70;
+  opacity: 0;
+}
+
+:root[data-court="opening"] .court-filigree {
+  animation: court-filigree-in 480ms var(--ease-out) 90ms forwards;
+}
+
+:root[data-court="unlocking"] .court-filigree,
+:root[data-court="parting"] .court-filigree {
+  opacity: 0.85;
+}
+
+.court-dateline {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  color: #f3d79e;
+  font: 650 clamp(12px, 1.3vw, 14px)/1.4 var(--sans);
+  letter-spacing: 0.2em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+}
+
+.court-dateline i {
+  display: inline-block;
+  width: 22px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #e8c274, transparent);
+}
+
+[data-theme="dark"] .court-period-day,
+:root:not([data-theme="dark"]) .court-period-night {
+  display: none;
+}
+
+:root[data-court="opening"] .court-dateline {
+  animation: court-rise-in 420ms var(--ease-out) 60ms forwards;
+}
+
+:root[data-court="unlocking"] .court-dateline,
+:root[data-court="parting"] .court-dateline {
+  opacity: 1;
+}
+
+.court-title-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2vw, 22px);
+  flex-wrap: wrap;
+}
+
+.court-title {
+  font: 900 clamp(2.15rem, 5.4vw, 3.95rem)/1.18 var(--serif);
+  letter-spacing: 0.24em;
+  padding-left: 0.24em;
+  color: #fff6e0;
+  text-shadow:
+    0 2px 0 rgba(78, 22, 12, 0.72),
+    0 10px 30px rgba(0, 0, 0, 0.45),
+    0 0 28px rgba(246, 202, 114, 0.24);
+  opacity: 0;
+}
+
+:root[data-court="opening"] .court-title {
+  animation: court-title-in 480ms var(--ease-out) 110ms forwards;
+}
+
+:root[data-court="unlocking"] .court-title,
+:root[data-court="parting"] .court-title {
+  opacity: 1;
+}
+
+/* Vermilion Imperial Seal Drop (竖式朱砂御玺) */
+.court-seal-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(36px, 3.8vw, 48px);
+  height: clamp(50px, 5.4vw, 66px);
+  flex: none;
+}
+
+.court-seal-svg {
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.42));
+  will-change: transform, opacity;
+}
+
+:root[data-court="opening"] .court-seal-svg {
+  animation: court-seal-drop 440ms cubic-bezier(0.22, 1, 0.36, 1) 380ms forwards;
+}
+
+:root[data-court="unlocking"] .court-seal-svg,
+:root[data-court="parting"] .court-seal-svg {
+  opacity: 1;
+  transform: rotate(-4deg);
+}
+
+.court-seal-ripple {
+  position: absolute;
+  inset: -6px;
+  border-radius: 11px;
+  border: 2px solid #f4c978;
+  opacity: 0;
+  pointer-events: none;
+}
+
+:root[data-court="opening"] .court-seal-ripple {
+  animation: court-seal-wave 640ms var(--ease-out) 540ms forwards;
+}
+
+/* Unfurling edict motto & live court brief */
+.court-edict {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  clip-path: inset(0 50% 0 50%);
+}
+
+:root[data-court="opening"] .court-edict {
+  animation: court-edict-unfurl 520ms var(--ease-out) 620ms forwards;
+}
+
+:root[data-court="unlocking"] .court-edict,
+:root[data-court="parting"] .court-edict {
+  opacity: 1;
+  clip-path: inset(0 0 0 0);
+}
+
+.court-motto {
+  padding: 5px 18px;
+  border-top: 1px solid rgba(235, 195, 118, 0.48);
+  border-bottom: 1px solid rgba(235, 195, 118, 0.48);
+  color: #fce9be;
+  font: 750 clamp(0.96rem, 1.7vw, 1.24rem)/1.45 var(--serif);
+  letter-spacing: 0.22em;
+  padding-left: calc(18px + 0.22em);
+}
+
+.court-brief {
+  color: rgba(247, 224, 178, 0.88);
+  font: 550 clamp(0.78rem, 1.15vw, 0.88rem)/1.5 var(--sans);
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Click-to-open ceremonial callout below the brass knockers */
+.court-enter-cue {
+  position: absolute;
+  left: 50%;
+  top: clamp(82%, 85vh, 88%);
+  z-index: 6;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 22px;
+  border-radius: 99px;
+  border: 1px solid rgba(240, 202, 126, 0.56);
+  background: rgba(34, 8, 7, 0.72);
+  color: #fff2d4;
+  font: 700 clamp(0.86rem, 1.25vw, 0.98rem)/1.35 var(--serif);
+  letter-spacing: 0.2em;
+  padding-left: calc(22px + 0.2em);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.36), inset 0 0 18px rgba(245, 200, 112, 0.12);
+}
+
+[data-theme="dark"] .court-enter-cue {
+  background: rgba(8, 16, 30, 0.78);
+  border-color: rgba(236, 192, 120, 0.52);
+}
+
+.court-enter-cue::before,
+.court-enter-cue::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: #f2c66d;
+  opacity: 0.85;
+  flex: none;
+}
+
+:root[data-court="opening"] .court-enter-cue {
+  animation:
+    court-cue-in 480ms var(--ease-out) 860ms forwards,
+    court-cue-pulse 2.2s ease-in-out 1380ms infinite alternate;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-court="opening"] #court-curtain:hover .court-enter-cue {
+    border-color: #ffe09d;
+    box-shadow: 0 10px 32px rgba(244, 196, 102, 0.28), inset 0 0 22px rgba(245, 200, 112, 0.22);
+  }
+}
+
+:root[data-court="unlocking"] .court-enter-cue,
+:root[data-court="parting"] .court-enter-cue,
+:root[data-court="skipping"] .court-enter-cue {
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out);
+}
+
+/* Skip button (Esc 跳过) */
+.court-skip-wrap {
+  position: absolute;
+  right: clamp(16px, 3vw, 34px);
+  bottom: clamp(16px, 3vh, 30px);
+  z-index: 6;
+}
+
+#court-skip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 99px;
+  border: 1px solid rgba(238, 200, 128, 0.45);
+  background: rgba(22, 10, 10, 0.58);
+  color: #fae8c2;
+  backdrop-filter: blur(10px);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  transition: transform 150ms var(--ease-out), border-color 150ms ease, background-color 150ms ease, opacity 180ms ease;
+}
+
+[data-theme="dark"] #court-skip {
+  background: rgba(8, 16, 30, 0.68);
+}
+
+#court-skip kbd {
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(238, 200, 128, 0.45);
+  background: rgba(255, 240, 204, 0.12);
+  color: #fff3d6;
+  font: 700 11px/16px var(--sans);
+}
+
+#court-skip:hover {
+  border-color: #f6d185;
+  background: rgba(42, 14, 12, 0.78);
+}
+
+:root[data-court="parting"] .court-skip-wrap,
+:root[data-court="skipping"] .court-skip-wrap {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--ease-out);
+}
+
+/* Subtle homepage scale-settle right as the gates part */
+:root[data-court="opening"] #cover,
+:root[data-court="unlocking"] #cover {
+  transform: scale(1.026);
+}
+
+:root[data-court="parting"] #cover {
+  animation: court-cover-settle 1020ms var(--ease-out) forwards;
+}
+
+/* Companion replay button next to #replay on #cover */
+#replay-court {
+  position: absolute;
+  right: 58px;
+  bottom: 16px;
+  height: 34px;
+  padding: 0 11px;
+  gap: 5px;
+  color: #fff9eb;
+  background: #081c3170;
+  border: 1px solid #fff7;
+  border-radius: 99px;
+  backdrop-filter: blur(8px);
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+#replay-court .icon {
+  width: 15px;
+  height: 15px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #replay-court:hover {
+    background: #081c319c;
+    transform: translateY(-1px);
+  }
+}
+
+@media (max-width: 560px) {
+  .door-studs {
+    width: 48%;
+    grid-template-columns: repeat(2, 1fr);
+    opacity: 0.46;
+  }
+  .court-leaf.left .door-studs { left: 18px; }
+  .court-leaf.right .door-studs { right: 18px; }
+  .door-studs i:nth-child(3n) { display: none; }
+  .court-emblem { padding: 18px 14px 190px; }
+  .court-plaque { padding: 18px 16px; }
+  .door-knocker { top: 67%; }
+  .court-enter-cue {
+    top: 81%;
+    padding: 8px 16px;
+    padding-left: calc(16px + 0.16em);
+    font-size: 0.84rem;
+    letter-spacing: 0.16em;
+  }
+  #replay-court {
+    right: 42px;
+    bottom: auto;
+    top: 8px;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  #replay-court span { display: none; }
+}
+
+/* Keyframes (GPU-composited properties only) */
+@keyframes court-rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes court-filigree-in {
+  from { opacity: 0; transform: scaleX(0.45); }
+  to { opacity: 0.85; transform: scaleX(1); }
+}
+
+@keyframes court-title-in {
+  from { opacity: 0; transform: scale(1.045) translateY(6px); filter: blur(3px); }
+  to { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); }
+}
+
+@keyframes court-seal-drop {
+  0% { opacity: 0; transform: translateY(-18px) scale(1.58) rotate(-11deg); }
+  58% { opacity: 1; transform: translateY(1px) scale(0.94) rotate(-4deg); }
+  80% { opacity: 1; transform: translateY(0) scale(1.03) rotate(-4deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(-4deg); }
+}
+
+@keyframes court-seal-wave {
+  0% { opacity: 0.82; transform: scale(0.92) rotate(-4deg); }
+  100% { opacity: 0; transform: scale(1.62) rotate(-4deg); }
+}
+
+@keyframes court-edict-unfurl {
+  from { opacity: 0.25; clip-path: inset(0 50% 0 50%); }
+  to { opacity: 1; clip-path: inset(0 0 0 0); }
+}
+
+@keyframes court-cue-in {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 10px)); }
+  to { opacity: 0.94; transform: translate(-50%, -50%); }
+}
+
+@keyframes court-cue-pulse {
+  from { opacity: 0.78; transform: translate(-50%, -50%) scale(0.99); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1.025); }
+}
+
+@keyframes court-ring-clink {
+  0% { transform: rotate(0deg); }
+  36% { transform: rotate(-15deg); }
+  72% { transform: rotate(8deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes court-slit-arrive {
+  from { opacity: 0; transform: scaleY(0.08) scaleX(0.25); }
+  to { opacity: 0.52; transform: scaleY(0.92) scaleX(0.48); }
+}
+
+@keyframes court-slit-breathe {
+  from { opacity: 0.42; transform: scaleY(0.88) scaleX(0.45); }
+  to { opacity: 0.78; transform: scaleY(0.98) scaleX(0.72); }
+}
+
+@keyframes court-slit-surge {
+  from { opacity: 0.72; transform: scaleY(0.96) scaleX(0.7); }
+  to { opacity: 1; transform: scaleY(1) scaleX(1.85); }
+}
+
+@keyframes court-slit-flash {
+  0% { opacity: 1; transform: scaleY(1) scaleX(2.6); }
+  100% { opacity: 0; transform: scaleY(1.06) scaleX(14); }
+}
+
+@keyframes court-light-charge {
+  from { opacity: 0.08; transform: scale(0.9); }
+  to { opacity: 0.54; transform: scale(0.98); }
+}
+
+@keyframes court-light-bloom {
+  0% { opacity: 0.78; transform: scale(0.98); }
+  38% { opacity: 0.56; transform: scale(1.08); }
+  100% { opacity: 0; transform: scale(1.2); }
+}
+
+@keyframes court-door-left {
+  0% { transform: translate3d(0, 0, 0) rotateY(0deg); opacity: 1; }
+  78% { opacity: 1; }
+  100% { transform: translate3d(-104%, 0, 0) rotateY(24deg); opacity: 0.16; }
+}
+
+@keyframes court-door-right {
+  0% { transform: translate3d(0, 0, 0) rotateY(0deg); opacity: 1; }
+  78% { opacity: 1; }
+  100% { transform: translate3d(104%, 0, 0) rotateY(-24deg); opacity: 0.16; }
+}
+
+@keyframes court-plaque-exit {
+  0% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  100% { opacity: 0; transform: translateY(-16px) scale(1.035); filter: blur(3px); }
+}
+
+@keyframes court-mote-drift {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.7); }
+  22% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate3d(var(--mx, 140px), var(--mdy, -28px), 0) scale(0.25); }
+}
+
+@keyframes court-cover-settle {
+  from { transform: scale(1.026); }
+  to { transform: scale(1); }
+}
+
+@keyframes court-skip-fade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes court-skip-left {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-24%, 0, 0); }
+}
+
+@keyframes court-skip-right {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(24%, 0, 0); }
+}
+
+@media print {
+  #court-curtain,
+  #replay-court {
+    display: none !important;
+  }
+}

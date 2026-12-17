@@ -1,0 +1,41 @@
+<svg class="flight" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="leaf-color" x2=".75" y2="1">
+      <stop stop-color="#ffcc4d"/><stop offset=".5" stop-color="#fb7e24"/><stop offset="1" stop-color="#b93519"/>
+    </linearGradient>
+    <g id="maple">
+      <path d="m0 0-16-6 6-2-4-7 9 3-2-9 5 3 3-10 4 10 5-3-3 10 10-5-3 8 6 2L3 0Z" fill="url(#leaf-color)"/>
+      <path d="m0 6 1-29M1-2l10-9M1-3l-10-8" fill="none" stroke="#ae451f" stroke-width=".85"/>
+    </g>
+    <path id="glint" d="M0-7Q0 0 5 0 0 0 0 7 0 0-5 0 0 0 0-7" fill="#fff6cd"/>
+  </defs>
+  <g class="stars">
+    {% for x,y in [(438,45),(673,70),(733,38),(538,83),(803,80),(1118,112),(652,161),(521,19),(875,25)] %}
+      <g transform="translate({{ x }} {{ y }})"><use href="#glint" style="animation-delay:-{{ loop.index * 357 }}ms"/></g>
+    {% endfor %}
+  </g>
+  <g class="leaves">
+    {% for x,y,size in [(1090,0,0.75),(826,-29,0.4),(1230,62,1.15),(641,15,0.5),(1131,3,0.53)] %}
+      <g transform="translate({{ x }} {{ y }}) scale({{ size }})">
+        <g class="drift" style="animation-duration:{{ 13 + loop.index * 2 }}s;animation-delay:-{{ loop.index * 5 }}s">
+          <use href="#maple" class="flutter" style="animation-delay:-{{ loop.index * 0.73 }}s"/>
+        </g>
+      </g>
+    {% endfor %}
+  </g>
+  <path id="route" d="M329 128C424 208 593 164 573 91C552 16 474 73 535 112C614 163 702 104 758 61Q862-20 892 118" fill="none" stroke="none"/>
+  <path id="tail" fill="none" stroke-linecap="round" stroke-width="2" stroke-dasharray="2 7"/>
+  <g id="plane" opacity="0">
+    <path d="M-20-12 23 0-19 13-11 1Z" fill="#fffcec" stroke="#a66534" stroke-width=".7"/>
+    <path d="M-11 1 23 0-18 6Z" fill="#ddb578"/>
+    <path d="M-11 1-18 6-15 1Z" fill="#9d5837"/>
+    <path d="m-20-12 5 13L23 0Z" fill="#fffdf6"/>
+    <path d="M-15 1 23 0" stroke="#c69a64" stroke-width=".8"/>
+    <path d="m-12-9 3 9M-11 6l-1.8 5" stroke="#ed5934" stroke-width="2.6"/>
+  </g>
+  <g id="arrival" transform="translate(892 118)">
+    {% for angle in [0,45,90,135,180,225,270,315] %}
+      <g transform="rotate({{ angle }})"><path d="M0 22v12" stroke="#fff4bf" stroke-width="2.8" stroke-linecap="round"/></g>
+    {% endfor %}
+  </g>
+</svg>

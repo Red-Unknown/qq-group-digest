@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" color="#cd492d" viewBox="0 0 40 40" class="brand-mark" aria-hidden="true">
+  <rect x="1" y="1" width="38" height="38" rx="11" fill="currentColor"/>
+  <path d="M9 21 10 8 16 13Q20 12 24 13L30 8 31 21Z" fill="#fff4db"/>
+  <circle cx="15.8" cy="17.5" r="1.4" fill="#283747"/><circle cx="24.2" cy="17.5" r="1.4" fill="#283747"/>
+  <rect x="8" y="20" width="24" height="13" rx="2" fill="#fff4db" stroke="currentColor" stroke-width="1.4"/>
+  <path d="M8.5 21 20 28 31.5 21" fill="none" stroke="currentColor" stroke-width="1.6"/>
+</svg>

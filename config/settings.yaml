@@ -1,0 +1,98 @@
+schema_version: 1
+# Personal overrides (custom API chain, Obsidian integration, qq_nt_data_root, etc.)
+# can be placed in gitignored `config/settings.local.yaml` without touching this file.
+# Runtime data lives outside the repository so Git never tracks
+# raw JSONL dumps, media_staging, state locks, or logs.
+# Leave null to default to %LOCALAPPDATA%\qq-group-digest (or set QQ_DIGEST_DATA_DIR).
+runtime_data_dir: null
+
+ingest:
+  qce_base_url: "http://127.0.0.1:40653"
+  qce_security_file: null
+  # Must sit inside Documents\QQChatExporter\exports for QCE path allowlist; null -> _qq_digest_staging.
+  qce_export_staging_dir: null
+  # Auto-discovers <Tencent Files>/<UIN>/nt_qq/nt_data if null (no personal UIN hardcoded).
+  qq_nt_data_root: null
+  default_lookback_hours: 24
+  max_cursor_catchup_hours: 72
+  cursor_overlap_minutes: 5
+  sequential_delay_ms: 150
+  page_size: 500
+  cold_start_retries: 3
+  cold_start_wait_seconds: 5.0
+  enable_qqdata_fallback: true
+
+pipeline:
+  study_thread_gap_minutes: 45
+  default_thread_gap_minutes: 20
+  max_messages_per_thread: 40
+  seen_msg_ring_size: 2000
+
+media:
+  max_images_per_digest: 40
+  max_image_width: 1400
+  static_quality: 85
+  static_format: "webp"
+  max_gif_bytes: 2000000
+  assets_retention_days: 21
+  max_assets_mb: 150
+  raw_retention_days: 7
+  staging_retention_days: 7
+  max_staging_mb: 500
+
+ai:
+  text_primary:
+    name: "dashscope-qwen"
+    base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    api_key_env: "DASHSCOPE_API_KEY"
+    model: "qwen3.5-plus"
+    timeout_seconds: 75.0
+    max_tokens: 4096
+    temperature: 0.2
+    supports_json_object: true
+    extra_body:
+      enable_thinking: false
+  text_fallbacks:
+    - name: "deepseek"
+      base_url: "https://api.deepseek.com/v1"
+      api_key_env: "DEEPSEEK_API_KEY"
+      model: "deepseek-flash"
+      timeout_seconds: 60.0
+      max_tokens: 4096
+      temperature: 0.2
+      supports_json_object: true
+      extra_body: {}
+    - name: "moonshot-kimi"
+      base_url: "https://api.moonshot.cn/v1"
+      api_key_env: "KIMI_API_KEY"
+      model: "kimi-k2.6"
+      timeout_seconds: 60.0
+      max_tokens: 4096
+      temperature: null
+      supports_json_object: true
+      extra_body: {}
+  vlm_primary:
+    name: "dashscope-vlm"
+    base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    api_key_env: "DASHSCOPE_API_KEY"
+    model: "qwen3-vl-plus"
+    timeout_seconds: 60.0
+    max_tokens: 1024
+    temperature: 0.1
+    supports_json_object: true
+    extra_body: {}
+  max_vlm_images_per_run: 36
+  max_threads_per_group: 40
+
+schedule:
+  timezone: "Asia/Shanghai"
+  daily_time: "21:00"
+  task_name: "QQGroupDailyDigest"
+
+notify:
+  enable_toast: true
+  enable_failure_toast: true
+  desktop_shortcut_name: "今日QQ群日报.lnk"
+  protocol_scheme: "qqdigest"
+  obsidian_vault_name: null
+  obsidian_rel_path: null

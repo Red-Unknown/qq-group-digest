@@ -1,0 +1,104 @@
+{% set court_has_reply = useful_cards | selectattr('needs_reply') | list | length > 0 %}
+{% set court_motto = '急件改期 · 速呈御览' if amendment_rows else ('殿前点名 · 候旨亲复' if court_has_reply else ('有事启奏 · 恭请上朝' if inbox_list else '海晏河清 · 恭请上朝')) %}
+{% set court_brief = ('候呈 ' ~ inbox_list|length ~ ' 件待批奏折 · ' if inbox_list else '今日无急折 · ') ~ useful_cards|length ~ ' 条正事 · ' ~ fun_cards|length ~ ' 桩趣闻' %}
+<div id="court-curtain" role="dialog" aria-modal="true" aria-label="群聊早朝开屏仪式">
+  <div class="court-light" aria-hidden="true"></div>
+  <div class="court-gates" aria-hidden="true">
+    {% for side in ['left', 'right'] %}
+      <div class="court-leaf {{ side }}">
+        <svg class="door-corner tl" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M2 38V6a4 4 0 0 1 4-4h32M10 30V12h18M10 20h10v-8"/>
+        </svg>
+        <svg class="door-corner tr" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M2 38V6a4 4 0 0 1 4-4h32M10 30V12h18M10 20h10v-8"/>
+        </svg>
+        <svg class="door-corner bl" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M2 38V6a4 4 0 0 1 4-4h32M10 30V12h18M10 20h10v-8"/>
+        </svg>
+        <svg class="door-corner br" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M2 38V6a4 4 0 0 1 4-4h32M10 30V12h18M10 20h10v-8"/>
+        </svg>
+        <div class="door-studs">{% for _ in range(15) %}<i></i>{% endfor %}</div>
+        <svg class="door-knocker" viewBox="0 0 80 150" fill="none">
+          <defs>
+            <linearGradient id="court-gold-{{ side }}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#fff2c4"/>
+              <stop offset="38%" stop-color="#e3b154"/>
+              <stop offset="76%" stop-color="#a87324"/>
+              <stop offset="100%" stop-color="#69410d"/>
+            </linearGradient>
+          </defs>
+          <path d="M78 24C52 24 30 34 20 52c-6 10-6 26 2 36 10 12 32 16 56 16Z" fill="url(#court-gold-{{ side }})" opacity=".94"/>
+          <path d="M78 32c-20 0-38 8-46 22-4 7-4 18 1 25 8 9 25 13 45 13" stroke="#fff6d6" stroke-width="1.3" opacity=".62"/>
+          <path d="M78 44c-14 0-26 6-31 16-3 6-1 14 4 19 7 6 16 8 27 8" stroke="#5b340a" stroke-width="1.5" opacity=".72"/>
+          <path d="M78 55c-8 0-15 3-18 8m18 12c-7 0-13-2-17-6" stroke="#fff4cc" stroke-width="1.1" opacity=".55"/>
+          <polygon points="58,57 65,61 65,69 58,73 51,69 51,61" fill="url(#court-gold-{{ side }})" stroke="#6f430d" stroke-width="1.6"/>
+          <circle cx="58" cy="65" r="2.2" fill="#6f430d" opacity=".78"/>
+          <g class="knocker-ring">
+            <circle cx="58" cy="99" r="23" stroke="url(#court-gold-{{ side }})" stroke-width="6.5"/>
+            <circle cx="58" cy="99" r="23" stroke="#fff4ce" stroke-width="1.1" opacity=".55"/>
+          </g>
+        </svg>
+      </div>
+    {% endfor %}
+  </div>
+  <div class="court-slit" aria-hidden="true"></div>
+  <div class="court-motes" aria-hidden="true">
+    {% for my, mx, mdy, ms, md, mdel in [
+      ('24%', '-190px', '-36px', '6px', '840ms', '20ms'),
+      ('31%', '210px', '-24px', '5px', '900ms', '50ms'),
+      ('40%', '-260px', '-12px', '7px', '820ms', '10ms'),
+      ('46%', '250px', '-18px', '6px', '860ms', '40ms'),
+      ('53%', '-220px', '14px', '5px', '920ms', '70ms'),
+      ('59%', '230px', '22px', '7px', '850ms', '25ms'),
+      ('68%', '-175px', '32px', '6px', '890ms', '60ms'),
+      ('74%', '185px', '38px', '5px', '910ms', '90ms')
+    ] %}
+      <span class="court-mote" style="--my:{{ my }};--mx:{{ mx }};--mdy:{{ mdy }};--ms:{{ ms }};--md:{{ md }};--mdel:{{ mdel }};"></span>
+    {% endfor %}
+  </div>
+  <div class="court-emblem">
+    <div class="court-plaque">
+      <svg class="court-filigree" viewBox="0 0 240 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+        <path d="M4 8h76m80 0h76"/>
+        <path d="M84 8c6-6 14-6 20 0s14 6 20 0 14-6 20 0 14 6 16 0"/>
+        <circle cx="120" cy="8" r="2.6" fill="currentColor"/>
+      </svg>
+      <div class="court-dateline">
+        <span>{{ issue_date.strftime('%Y · %m · %d') }}</span>
+        <i></i>
+        <span>星期{{ weekday }}</span>
+        <i></i>
+        <span class="court-period-day">晨批开殿</span>
+        <span class="court-period-night">夜批挑灯</span>
+      </div>
+      <div class="court-title-row">
+        <span class="court-title">群聊早朝</span>
+        <span class="court-seal-wrap" aria-hidden="true">
+          <span class="court-seal-ripple"></span>
+          <svg class="court-seal-svg" viewBox="0 0 48 68">
+            <rect x="2.5" y="2.5" width="43" height="63" rx="7" fill="#c93324"/>
+            <rect x="6" y="6" width="36" height="56" rx="4.5" fill="none" stroke="#fff3d6" stroke-width="1.6" opacity=".9"/>
+            <text x="24" y="23" text-anchor="middle" dominant-baseline="central" fill="#fff6e0" font-family='"Noto Serif SC","STZhongsong","Songti SC",SimSun,serif' font-size="19" font-weight="900">上</text>
+            <text x="24" y="46" text-anchor="middle" dominant-baseline="central" fill="#fff6e0" font-family='"Noto Serif SC","STZhongsong","Songti SC",SimSun,serif' font-size="19" font-weight="900">朝</text>
+          </svg>
+        </span>
+      </div>
+      <div class="court-edict">
+        <div class="court-motto">{{ court_motto }}</div>
+        <div class="court-brief">{{ court_brief }}</div>
+      </div>
+      <svg class="court-filigree" viewBox="0 0 240 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+        <path d="M4 8h76m80 0h76"/>
+        <path d="M84 8c6 6 14 6 20 0s14-6 20 0 14 6 20 0 14-6 16 0"/>
+        <circle cx="120" cy="8" r="2.6" fill="currentColor"/>
+      </svg>
+    </div>
+  </div>
+  <div class="court-enter-cue" aria-hidden="true">单击启殿 · 上朝</div>
+  <div class="court-skip-wrap">
+    <button type="button" id="court-skip" aria-label="跳过上朝开屏动画（Esc）">
+      <kbd>Esc</kbd><span>跳过上朝</span>
+    </button>
+  </div>
+</div>

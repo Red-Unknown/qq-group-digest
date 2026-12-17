@@ -1,0 +1,45 @@
+# QQ 群白名单配置模板
+# 复制本文件为 config/groups.yaml，或直接运行 `.\scripts\run_daily.ps1 groups-sync` 自动拉取全部群聊。
+#
+# 安全默认值：
+# - unlisted_policy: skip  -> 未收录的群聊与所有私聊消息永不读取
+# - 新同步入库的群聊默认 profile: skip 且 enabled: false，需人工确认后启用
+#
+# profile 可选值：
+# - study_notice : 课程/班级/实验室通知群（保留强提醒、DDL、文件与 @全体成员）
+# - tech_curated : 技术交流/工具反馈群（自动过滤刷屏水聊、工单与广告，提炼干货）
+# - fun_social   : 同学闲聊/整活群（按场景对话、一图一乐与聊天记录分享分轨提炼）
+# - skip         : 不纳入日报采集
+
+schema_version: 1
+unlisted_policy: skip
+denylist_chat_ids: []
+
+groups:
+  - chat_id: "100000001"
+    name: "示例课程通知群"
+    profile: study_notice
+    enabled: true
+    include_essence: true
+    notes: "课程通知、实验截止日期与课件文件"
+
+  - chat_id: "100000002"
+    name: "示例技术交流群"
+    profile: tech_curated
+    enabled: true
+    include_essence: true
+    notes: "工具经验、排错技巧与开源动态"
+
+  - chat_id: "100000003"
+    name: "示例日常闲聊群"
+    profile: fun_social
+    enabled: true
+    include_essence: false
+    notes: "群友整活、表情包与趣闻"
+
+  - chat_id: "100000004"
+    name: "示例暂不采集群"
+    profile: skip
+    enabled: false
+    include_essence: false
+    notes: "默认跳过"
