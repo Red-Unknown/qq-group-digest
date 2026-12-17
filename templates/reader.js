@@ -337,6 +337,8 @@
   });
 
   function getActiveCard() {
+    const v4Card = v4Api?.getActiveCard?.();
+    if (v4Card && !v4Card.closest("[hidden]")) return v4Card;
     const card = activeByKind[view];
     return card && !card.closest("[hidden]") ? card : null;
   }
@@ -350,6 +352,7 @@
     $(".item-position", steps).textContent = (pool.indexOf(masterByTarget.get(activeByKind[kind]?.id)) + 1) + " / " + pool.length;
   }
   function stepStoryCard(delta) {
+    if (v4Api?.stepActiveItem?.(delta)) return;
     if (!getActiveCard()) return;
     const pool = visibleItems(view);
     if (pool.length < 2) return;
@@ -784,7 +787,7 @@
       if (e.key === "ArrowRight") showPhoto(photoIndex + 1);
       return;
     }
-    if (root.dataset.court === "opening" || root.dataset.court === "unlocking" || chat.open || feedbackApi.isSettingsOpen() || !$("#calendar-panel").hidden || $("#generation-note:popover-open")) return;
+    if (root.dataset.court === "opening" || root.dataset.court === "unlocking" || chat.open || feedbackApi.isSettingsOpen() || $("#topic-merge-dialog")?.open || !$("#calendar-panel").hidden || $("#generation-note:popover-open")) return;
     if (e.key === "Escape" && e.target === search) {
       e.preventDefault();
       search.value = "";
@@ -835,10 +838,11 @@
       }
       const activeCard = getActiveCard();
       if (!activeCard) return;
-      e.preventDefault();
       const button = $('[data-act="' + act + '"]', activeCard);
+      if (!button) return;
+      e.preventDefault();
       if (act === "comment" && button.getAttribute("aria-expanded") === "true") {
-        $("textarea", activeCard).focus();
+        $("textarea", activeCard)?.focus();
       } else button.click();
     } else if (key === sc.confirm_notice) {
       if (feedbackApi.triageFocused("confirm")) e.preventDefault();

@@ -43,7 +43,9 @@ function setupV4Workspace(ctx) {
   // Offline file:// mode: keep v4 chrome hidden and degrade gracefully to v3.
   if (!connected) {
     return {
-      handleSearchInput: () => false
+      handleSearchInput: () => false,
+      getActiveCard: () => null,
+      stepActiveItem: () => false
     };
   }
 
@@ -241,6 +243,7 @@ function setupV4Workspace(ctx) {
     const commentBtn = el("button", undefined, "");
     commentBtn.type = "button";
     commentBtn.dataset.act = "comment";
+    commentBtn.setAttribute("aria-expanded", "false");
     commentBtn.append(svgIcon("note"), el("span", "朱批"));
 
     bar.append(likeBtn, dislikeBtn, saveBtn, followBtn, overflowWrap, commentBtn);
@@ -298,6 +301,11 @@ function setupV4Workspace(ctx) {
       if (!commentsPanel.hidden) ta.focus();
     });
     ta.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        ta.blur();
+        return;
+      }
       if (!e.isComposing && e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         form.requestSubmit();
@@ -1246,6 +1254,57 @@ function setupV4Workspace(ctx) {
     container.append(list);
   }
 
+  function getActiveCard() {
+    const curView = getView();
+    if (curView === "useful" || curView === "fun") {
+      const v4Split = $("#zone-" + curView + ' [data-v4-split="' + curView + '"]');
+      if (v4Split && !v4Split.hidden) {
+        return v4Split.querySelector(".v4-detail-pane > .card.is-active");
+      }
+    } else if (curView === "search") {
+      const searchPane = $("#v4-search-pane");
+      if (searchPane && !searchPane.hidden) {
+        return $("#v4-search-detail > .card.is-active");
+      }
+    }
+    return null;
+  }
+
+  function stepActiveItem(delta) {
+    const curView = getView();
+    if (curView === "useful" || curView === "fun") {
+      const zone = $("#zone-" + curView);
+      const v4Split = zone?.querySelector('.v4-cluster-pane[data-v4-split="' + curView + '"]');
+      if (!v4Split || v4Split.hidden) return false;
+      const masterList = v4Split.querySelector(".v4-master-list");
+      const detailPane = v4Split.querySelector(".v4-detail-pane");
+      const items = masterList ? $$(".master-item:not([hidden])", masterList) : [];
+      if (items.length < 2) return true;
+      const cur = items.findIndex(m => m.classList.contains("is-active"));
+      const nextIdx = cur < 0 ? 0 : (cur + delta + items.length) % items.length;
+      const nextItem = items[nextIdx];
+      const cluster = (state.clustersByKind[curView] || []).find(c => c.topic_id === nextItem.dataset.clusterId);
+      if (!cluster || !detailPane) return true;
+      state.activeClusterId[curView] = cluster.topic_id;
+      renderClusterDetail(cluster, curView, detailPane, masterList);
+      nextItem.scrollIntoView({ block: "nearest", behavior: "instant" });
+      if (document.activeElement?.matches(".master-item")) nextItem.focus({ preventScroll: true });
+      return true;
+    }
+    if (curView === "search") {
+      const searchPane = $("#v4-search-pane");
+      if (!searchPane || searchPane.hidden) return false;
+      const items = searchMaster ? $$(".master-item:not([hidden])", searchMaster) : [];
+      if (items.length < 2) return true;
+      const cur = items.findIndex(m => m.classList.contains("is-active"));
+      const nextIdx = cur < 0 ? 0 : (cur + delta + items.length) % items.length;
+      items[nextIdx].click();
+      items[nextIdx].scrollIntoView({ block: "nearest", behavior: "instant" });
+      return true;
+    }
+    return false;
+  }
+
   // Initial load when connected
   loadClustersForCurrentMode(true);
 
@@ -1256,6 +1315,8 @@ function setupV4Workspace(ctx) {
       searchDebounce = setTimeout(executeCrossDaySearch, 180);
       return true;
     },
+    getActiveCard,
+    stepActiveItem,
     reloadClusters: loadClustersForCurrentMode
   };
 }

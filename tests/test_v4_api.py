@@ -446,3 +446,80 @@ def test_cli_index_history_and_tracked_topic_guidance(
     assert cli_main(["run", "--hours", "24", "--force", "--no-notify"], deps=deps) == 0
     assert prompts and "当前追踪话题" in prompts[0][0]
     assert "GPT-6.3 Astra 实测" in prompts[0][0]
+
+
+def test_v4_cluster_keyboard_shortcuts_jk_qwes(tmp_path: Path) -> None:
+    sync_pw = pytest.importorskip("playwright.sync_api")
+    paths = _seed_v4_issues(tmp_path)
+    HistoryStore(paths.state_dir).sync_digests_dir(paths.digests_dir)
+
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+    with _serving(paths) as server, sync_pw.sync_playwright() as p:
+        base = server.origin + server.prefix
+        with httpx.Client(trust_env=False) as client:
+            cdata = client.get(base + "clusters", params={"day": "2026-12-16"}).json()
+            first_topic = cdata["useful"][0]
+            client.post(
+                base + "topics/follow",
+                headers={"Origin": server.origin},
+                json={"topic_id": first_topic["topic_id"], "action": "follow", "title": first_topic["title"]},
+            ).raise_for_status()
+
+        try:
+            browser = p.chromium.launch(headless=True)
+        except Exception as exc:  # pragma: no cover
+            pytest.skip(f"Headless Chromium unavailable: {exc}")
+
+        page = browser.new_page(viewport={"width": 1360, "height": 900}, reduced_motion="reduce")
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+        page.goto(server.origin + server.prefix + "2026-12-16.html", wait_until="load")
+        if page.locator("#court-curtain").is_visible():
+            page.keyboard.press("Escape")
+            page.locator("#court-curtain").wait_for(state="hidden")
+
+        # Wait for v4 cluster view to hydrate and switch to 正事 via ] twice
+        page.wait_for_function(
+            "() => document.querySelectorAll('#zone-useful .v4-master-item').length >= 2"
+        )
+        page.keyboard.press("]")
+        page.keyboard.press("]")
+        assert page.locator("#zone-useful .v4-cluster-pane").is_visible()
+
+        first_title = page.locator("#zone-useful .v4-cluster-card h3").inner_text()
+        page.keyboard.press("j")
+        second_title = page.locator("#zone-useful .v4-cluster-card h3").inner_text()
+        assert second_title != first_title
+
+        page.keyboard.press("k")
+        assert page.locator("#zone-useful .v4-cluster-card h3").inner_text() == first_title
+
+        # q (like), w (dislike), s (save), e (comment + Escape blur)
+        page.keyboard.press("q")
+        page.wait_for_function(
+            "() => document.querySelector('#zone-useful .v4-cluster-card [data-act=\"like\"]')?.getAttribute('aria-pressed') === 'true'"
+        )
+        page.keyboard.press("w")
+        page.wait_for_function(
+            "() => document.querySelector('#zone-useful .v4-cluster-card [data-act=\"dislike\"]')?.getAttribute('aria-pressed') === 'true'"
+        )
+        page.keyboard.press("s")
+        page.wait_for_function(
+            "() => document.querySelector('#zone-useful .v4-cluster-card [data-act=\"save\"]')?.getAttribute('aria-pressed') === 'true'"
+        )
+        page.keyboard.press("e")
+        assert page.locator("#zone-useful .v4-cluster-card .comments").is_visible()
+        assert page.evaluate(
+            "() => document.activeElement === document.querySelector('#zone-useful .v4-cluster-card textarea')"
+        ) is True
+        page.keyboard.press("Escape")
+        assert page.evaluate(
+            "() => document.activeElement !== document.querySelector('#zone-useful .v4-cluster-card textarea')"
+        ) is True
+
+        browser.close()
+
+    assert console_errors == []
+    assert page_errors == []
